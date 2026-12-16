@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freefall plan lab</title>
+<meta name="claude:search" content="An interactive lab that explains a reliability plan for a macOS voice and screen agent. You change sliders and options to see how the agent decides a task is done, waits for a still screen, asks for confirmation in a browser, logs speech and schedules its build tickets. Engineering datasheet look with a loop diagram, simulators and timelines. Similar to an interactive explainer or a systems design playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0c12,#e7eaf6);--pale:light-dark(#eef2ff,#111934);
+--line:light-dark(#c8d1f2,#28324f);--mut:light-dark(#4a516c,#9ea7c8);--co:light-dark(#1240e0,#6d8bff);
+--acc:light-dark(#c2410c,#ff8a4c);--strip:light-dark(#1240e0,#0f2a99);--ok:light-dark(#1240e0,#8aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3.2vw,34px);margin-bottom:10px}h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 10px;max-width:70ch}
+a{color:var(--co)}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--strip);color:#fff}
+header p{color:#dfe6ff}
+.figs{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:18px}
+.fig b{display:block;font:600 clamp(28px,4vw,40px)/1 "Space Grotesk",sans-serif}
+.fig span{font-size:14px;color:#dfe6ff}
+.leg{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:16px;font-size:14px;align-items:center}
+.tag{display:inline-block;font:600 12px/1 Inter,sans-serif;padding:4px 7px;border-radius:3px;white-space:nowrap;vertical-align:middle}
+.m{background:var(--co);color:#fff}
+.pb{border:1.5px solid currentColor}
+.s{border:1.5px dashed var(--acc);color:var(--acc)}
+header .m{background:#fff;color:#1240e0}header .s{border-color:#ffd2b8;color:#ffd2b8}
+nav.scroll{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}
+nav a{flex:none;padding:10px 12px;text-decoration:none;color:var(--ink);font-size:15px;border-radius:4px}
+nav a:hover{background:var(--pale)}
+.pale{background:var(--pale)}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:start}
+.half{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){.two,.half{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:16px}
+.pale .panel{border-color:var(--line)}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 20px;margin:14px 0}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+label output{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--co);height:44px;margin:0}
+select,input[type=text]{width:100%;font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-height:44px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border-radius:4px;border:1.5px solid var(--co);background:var(--bg);color:var(--co);cursor:pointer}
+button.on,button.pri{background:var(--co);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px;color:var(--ink);margin:0}
+.chk input{width:20px;height:20px;accent-color:var(--co)}
+.verd{font:600 clamp(20px,2.6vw,26px)/1.15 "Space Grotesk",sans-serif;margin:6px 0}
+.bad{color:var(--acc)}.good{color:var(--co)}
+.small{font-size:14px;color:var(--mut)}
+.col h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mut);margin-top:8px;max-width:70ch}
+svg text{font-family:Inter,sans-serif}
+.loop svg{width:100%;height:auto;display:block}
+.node rect{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.node{cursor:pointer}
+.node:focus{outline:none}.node:focus-visible rect{stroke:var(--acc);stroke-width:3}
+.node.sel rect{stroke:var(--co);stroke-width:3}
+.node.bug rect{stroke:var(--acc);stroke-width:2.5;stroke-dasharray:6 4}
+.node.fix rect{fill:var(--pale);stroke:var(--co)}
+.node.skip{opacity:.38}
+.lbl{font-size:12px;fill:var(--mut)}
+.bar{height:26px;background:var(--pale);border-radius:3px;position:relative;overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.stack{display:flex;height:30px;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.stack i{display:block;height:100%}
+.keyrow{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:6px}
+.keyrow b{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+.log{font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--pale);border-radius:4px;padding:10px;min-height:64px;white-space:pre-wrap;overflow-wrap:anywhere}
+.lines{list-style:none;margin:8px 0;padding:0}
+.lines li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:15px;flex-wrap:wrap}
+.lines li code{font-size:14px}
+.v-allow{color:var(--co);font-weight:600}.v-ask{color:var(--acc);font-weight:600}
+.pill{display:flex;gap:12px;align-items:center;border:2px solid var(--acc);border-radius:24px;padding:8px 14px;margin:10px 0;flex-wrap:wrap}
+.pill .track{flex:1 1 120px;height:8px;background:var(--pale);border-radius:4px;overflow:hidden}
+.pill .track i{display:block;height:100%;background:var(--acc);width:100%}
+.words{font-size:17px;line-height:1.7}
+.words .said{background:var(--pale);color:var(--ink)}
+.words .gone{color:var(--mut);text-decoration:line-through}
+.lane{display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
+.lane .tr{position:relative;height:42px;background:var(--pale);border-radius:3px}
+.blk{position:absolute;top:4px;bottom:4px;background:var(--co);color:#fff;font:600 12px/34px Inter,sans-serif;text-align:center;border-radius:3px;overflow:hidden;white-space:nowrap;border:1px solid var(--bg);cursor:pointer;padding:0;min-height:0}
+.blk.st{background:transparent;color:var(--co);border:1.5px dashed var(--co)}
+.blk.gt{background:var(--ink);color:var(--bg)}
+.blk.hl{outline:3px solid var(--acc)}
+.axis{position:relative;height:18px;margin-left:78px;font-size:12px;color:var(--mut)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.cuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:2px 16px}
+.rb{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 56px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.rb .bar{height:20px}
+.rb b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.rb{grid-template-columns:minmax(0,1fr) 56px}.rb .bar{grid-column:1/-1;order:3}}
+ul.q{padding-left:20px;margin:6px 0}ul.q li{margin:6px 0;max-width:75ch}
+.chart svg{width:100%;display:block}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="in">
+  <h1>Freefall plan lab</h1>
+  <p style="margin-top:12px;font-size:17px">The first slice makes Freefall honest and debuggable. It stops fake "done" replies. It keeps browser tasks alive. It logs why speech stops. No code from this plan exists yet: the build waits for your approval.</p>
+  <div class="figs">
+   <div class="fig"><b>19</b><span>tickets, 3 builder roles</span></div>
+   <div class="fig"><b>~30 h</b><span>critical path (plan estimate)</span></div>
+   <div class="fig"><b>63 h</b><span>agent work (plan estimate)</span></div>
+   <div class="fig"><b>14</b><span>checks in the done gate</span></div>
+  </div>
+  <div class="leg"><span>Every number has a label:</span>
+   <span><span class="tag m">Measured</span> on this Mac or in this repo</span>
+   <span><span class="tag pb">Published</span> paper or model card</span>
+   <span><span class="tag s">Simulated</span> made by this page</span></div>
+ </div>
+</header>
+<nav class="scroll" aria-label="Sections">
+ <a href="#loop">Agent loop</a><a href="#done">Done check</a><a href="#settle">Still screen</a><a href="#gate">Browser confirm</a><a href="#open">Open and logs</a><a href="#speech">Speech stop</a><a href="#build">Build schedule</a><a href="#research">Research</a><a href="#decide">Your decision</a>
+</nav>
+
+<section class="band" id="loop">
+ <div class="in">
+  <h2>Every screen agent runs one loop</h2>
+  <p>Freefall hears you, plans command lines, checks each line for safety, does the action, waits, checks the result and replies. The plan changes five of the seven steps. Select a step to see what changes.</p>
+  <div class="row" style="margin:12px 0">
+   <div class="seg" role="group" aria-label="Version"><button id="vB">Before the plan</button><button id="vA" class="on">After the plan</button></div>
+   <div class="seg" role="group" aria-label="Task type"><button id="tP" class="on">Planner task</button><button id="tI">Instant command</button></div>
+   <button id="play" class="pri">Play the loop</button>
+  </div>
+  <div class="two">
+   <figure class="loop panel">
+    <svg viewBox="0 0 760 350" role="img" aria-label="The Freefall agent loop: hear, plan, gate, act, settle, check, reply. Instant commands jump from hear to act." id="lsvg">
+     <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+     <g fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)">
+      <line x1="160" y1="70" x2="216" y2="70"/><line x1="350" y1="70" x2="406" y2="70"/><line x1="540" y1="70" x2="596" y2="70"/>
+      <line x1="665" y1="98" x2="665" y2="238"/><line x1="600" y1="270" x2="544" y2="270"/><line x1="410" y1="270" x2="354" y2="270"/>
+      <path d="M220,270 L95,270 L95,102"/>
+      <path d="M440,242 L320,102" stroke-dasharray="4 4"/>
+     </g>
+     <path id="pInst" d="M95,42 C95,6 665,6 665,38" fill="none" stroke="var(--co)" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)" style="color:var(--co)"/>
+     <path id="pOld" d="M730,80 C752,80 752,326 640,326 L285,326 L285,302" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)" style="color:var(--acc)"/>
+     <path id="pNew" d="M665,302 L665,318 L285,318 L285,302" fill="none" stroke="var(--co)" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)" style="color:var(--co)"/>
+     <text class="lbl" x="188" y="60" text-anchor="middle">text</text>
+     <text class="lbl" x="378" y="60" text-anchor="middle">lines</text>
+     <text class="lbl" x="568" y="60" text-anchor="middle">allow</text>
+     <text class="lbl" x="676" y="170">action</text>
+     <text class="lbl" x="572" y="260" text-anchor="middle">still</text>
+     <text class="lbl" x="382" y="260" text-anchor="middle">p</text>
+     <text class="lbl" x="400" y="170" text-anchor="middle">not done: next turn</text>
+     <text class="lbl" x="104" y="190">next request</text>
+     <text class="lbl" x="380" y="16" text-anchor="middle" fill="var(--co)">instant command skips the planner</text>
+     <text id="tOld" class="lbl" x="470" y="342" text-anchor="middle" fill="var(--acc)">0.2.0: replied at once</text>
+     <text id="tNew" class="lbl" x="470" y="342" text-anchor="middle" fill="var(--co)">no checker yet: ends "unverified"</text>
+     <g id="nodes"></g>
+     <circle id="dot" r="9" fill="var(--acc)" cx="95" cy="70" opacity="0"/>
+    </svg>
+    <figcaption id="lcap"></figcaption>
+   </figure>
+   <div class="panel" id="npanel" aria-live="polite"></div>
+  </div>
+ </div>
+</section>
+
+<section class="band pale" id="done">
+ <div class="in">
+  <h2>"Done" must come from a real check</h2>
+  <p>After an action, a checker looks at the screen and gives <code>p</code>, the chance that the step is done. The brain compares <code>p</code> with a threshold. Before the plan, no checker meant a fixed 0.5, and 0.5 passes a 0.5 threshold. So every task said "done". After the plan, no checker means no answer, so the task ends "unverified".</p>
+  <div class="ctl">
+   <div><label for="ck">Checker</label><select id="ck"><option value="none">No checker (local fallback)</option><option value="ollama" selected>Local qwen3-vl:8b in Ollama</option><option value="cloud">Cloud model</option></select></div>
+   <div><label for="pv">Checker answer p: <output id="pvo"></output></label><input type="range" id="pv" min="0" max="1" step="0.01" value="0.9"></div>
+   <div><label for="th">Threshold: <output id="tho"></output> <span class="tag m">code default 0.5</span></label><input type="range" id="th" min="0.05" max="0.95" step="0.05" value="0.5"></div>
+   <div><label for="lat">Check time: <output id="lato"></output> <span class="small">(limit 8 s)</span></label><input type="range" id="lat" min="0.5" max="15" step="0.1" value="3.5">
+    <div class="row"><button id="warm">Warm 3.5 s</button><button id="cold">Cold 10.7 s</button><span class="tag m">Measured</span></div></div>
+   <div><label for="truth">The page on screen</label><select id="truth"><option value="1">Is loaded</option><option value="0" selected>Is still loading</option></select></div>
+  </div>
+  <div class="half">
+   <div class="panel col"><h3>Before the plan</h3><div class="verd" id="dB"></div><p class="small" id="dBx"></p></div>
+   <div class="panel col"><h3>After the plan</h3><div class="verd" id="dA"></div><p class="small" id="dAx"></p></div>
+  </div>
+  <h3 style="margin-top:28px">Try 100 tasks <span class="tag s">Simulated</span></h3>
+  <p>Set how often the page is still loading when the check runs, and how often the checker is right. The bars show the 100 outcomes for the checker and the check time above.</p>
+  <div class="ctl">
+   <div><label for="ld">Pages still loading at check time: <output id="ldo"></output></label><input type="range" id="ld" min="0" max="100" step="5" value="40"></div>
+   <div><label for="acc">Checker right: <output id="acco"></output></label><input type="range" id="acc" min="50" max="100" step="5" value="80"></div>
+  </div>
+  <div class="panel">
+   <p style="margin-bottom:4px"><b>Before</b> <span class="small" id="sBt"></span></p><div class="stack" id="sB"></div>
+   <p style="margin:12px 0 4px"><b>After</b> <span class="small" id="sAt"></span></p><div class="stack" id="sA"></div>
+   <div class="keyrow"><span><b style="background:var(--acc)"></b>False "done" (the bug you saw)</span><span><b style="background:var(--co)"></b>True "done"</span><span><b style="background:var(--mut)"></b>"Unverified"</span><span><b style="background:var(--line)"></b>Keeps going (extra turn)</span></div>
+  </div>
+  <p class="small" style="margin-top:12px"><span class="tag m">Measured</span> Through the repo's own decider, qwen3-vl:8b took 10.7 s cold and 3.5 to 3.6 s warm (n=3, one image). On one screenshot that showed "Noodling… 47m 53s", it said done. So the local checker is a second opinion, not a gate, until ticket R-VER-03 measures it on 20 labelled screens.</p>
+ </div>
+</section>
+
+<section class="band" id="settle">
+ <div class="in">
+  <h2>Wait until the screen is still, not until it moves</h2>
+  <p>The old rule replied at the first screen change. A page starts to draw long before it finishes. The new rule waits for the first change. Then it waits until no large change comes for a "quiet window". It never waits more than the maximum. The screen events below are <span class="tag s">Simulated</span>. The 0.8 s and 6 s defaults are <span class="tag m">in the code</span>.</p>
+  <div class="ctl">
+   <div><label for="fd">First change after: <output id="fdo"></output></label><input type="range" id="fd" min="0.1" max="2" step="0.1" value="0.4"></div>
+   <div><label for="dt">Page draws for: <output id="dto"></output></label><input type="range" id="dt" min="0.5" max="10" step="0.1" value="2.5"></div>
+   <div><label for="gp">Longest pause while drawing: <output id="gpo"></output></label><input type="range" id="gp" min="0.1" max="2" step="0.05" value="0.45"></div>
+   <div><label for="bz">Moving content (video previews) every: <output id="bzo"></output></label><input type="range" id="bz" min="0" max="5" step="0.1" value="0"></div>
+   <div><label for="qw">Quiet window: <output id="qwo"></output></label><input type="range" id="qw" min="0" max="2" step="0.1" value="0.8"></div>
+   <div><label for="mx">Maximum wait: <output id="mxo"></output></label><input type="range" id="mx" min="1" max="12" step="0.5" value="6"></div>
+  </div>
+  <div class="row" style="margin-bottom:10px"><button id="reseed">New random page</button><button id="splay" class="pri">Play in real time</button><button id="yt">Preset: busy YouTube home</button></div>
+  <figure class="panel chart"><svg id="ssvg" height="230" role="img" aria-label="Screen changes over time with the reply time of the old and new rules"></svg>
+   <figcaption>Tall bars: the page draws. Short orange bars: moving content. The dashed lines are when each rule replies.</figcaption></figure>
+  <div class="half" style="margin-top:16px">
+   <div class="panel"><h3>Old rule (first change)</h3><div class="verd" id="sO"></div><p class="small" id="sOx"></p></div>
+   <div class="panel"><h3>New rule (quiet window)</h3><div class="verd" id="sN"></div><p class="small" id="sNx"></p></div>
+  </div>
+  <p class="small" style="margin-top:12px">Before the plan, an instant command ("open YouTube in Brave") did not wait at all. Ticket T-05 makes it use the new rule. The verifier flagged a risk: a busy page may never sit still for 0.8 s, so the reply may often say "still changing after 6 seconds". Use the preset to see it.</p>
+ </div>
+</section>
+
+<section class="band pale" id="gate">
+ <div class="in">
+  <h2>Browser search without a dead confirm pill</h2>
+  <p>To search, the planner writes three lines: <code>press cmd+l</code>, <code>type "…"</code>, <code>press return</code>. The gate did not know what has focus, so Return asked for a confirm. Nobody answered in 10 s, and a timeout counted as No. The plan gives a narrow exception. Return does not ask only when all four rules are true. The risky-word list is the real English list from <code>decide/local.py</code>.</p>
+  <div class="ctl">
+   <div><label for="gapp">Frontmost app</label><select id="gapp"><option>Brave Browser</option><option>Safari</option><option>Google Chrome</option><option>TextEdit</option><option>Slack</option></select></div>
+   <div><label for="gfresh">Frontmost report</label><select id="gfresh"><option value="1">Fresh (after the last action)</option><option value="0">Stale (from before an earlier open)</option></select></div>
+   <div><label for="gtxt">Text to type</label><input type="text" id="gtxt" value="tamil tech" autocomplete="off"></div>
+   <div><label for="gcd">Confirm countdown: <output id="gcdo"></output> <span class="tag m">settings range 1 to 10 s</span></label><input type="range" id="gcd" min="1" max="10" step="1" value="10"></div>
+   <div><span class="chk"><input type="checkbox" id="gcl" checked><label class="chk" for="gcl" style="margin:0">The turn starts with cmd+l</label></span>
+        <span class="chk"><input type="checkbox" id="gsame" checked><label class="chk" for="gsame" style="margin:0">Return is in the same turn</label></span></div>
+   <div><label for="gans">You, at the pill</label><select id="gans"><option value="none">Do not answer</option><option value="yes">Click Yes</option><option value="no">Click No</option></select></div>
+  </div>
+  <div class="row"><button id="grun" class="pri">Run the turn</button><span class="small">Try "how to delete a git branch", or switch the app to TextEdit.</span></div>
+  <div id="gpill"></div>
+  <div class="half" style="margin-top:12px">
+   <div class="panel"><h3>Before the plan</h3><ul class="lines" id="gB"></ul><div class="verd" id="gBm"></div></div>
+   <div class="panel"><h3>After the plan</h3><ul class="lines" id="gA"></ul><div class="verd" id="gAm"></div><div class="log" id="gLog"></div></div>
+  </div>
+  <p class="small" style="margin-top:12px">Gate tests in <code>tests/test_gate_*.py</code> may only get new lines. That proves the hard denies and risky-word confirms stay the same (R-SAFE-01, never cut).</p>
+ </div>
+</section>
+
+<section class="band" id="open">
+ <div class="in">
+  <h2>A file is not a website, and typed text stays out of logs</h2>
+  <div class="half">
+   <div>
+    <h3>The "open" rule (ticket T-03)</h3>
+    <p>My earlier change turned any <code>name.ext</code> into a web address. So <code>open report.pdf</code> became <code>https://report.pdf</code>. The fix accepts a bare name only with a web ending: com, org, net, io, dev, ai, co, in, edu, gov, me, tv. This runs the real rule from <code>instant.py</code>.</p>
+    <label for="otxt">What you say</label><input type="text" id="otxt" value="open report.pdf" autocomplete="off">
+    <div class="row" style="margin:8px 0" id="ochips"></div>
+    <div class="panel"><p><b>Before:</b> <span id="oB"></span></p><p style="margin:0"><b>After:</b> <span id="oA"></span></p></div>
+   </div>
+   <div>
+    <h3>Redaction (ticket T-07)</h3>
+    <p>Logs keep what you said, so the grader knows which task ran. Logs hide what Freefall types, in every form the parser accepts. Element values in the next screen read are hidden too.</p>
+    <label for="rtxt">A command line or a screen element line</label><input type="text" id="rtxt" value='type #3 "s3cret-xyz"' autocomplete="off">
+    <div class="row" style="margin:8px 0" id="rchips"></div>
+    <span class="chk"><input type="checkbox" id="rraw"><label class="chk" for="rraw" style="margin:0">Owner sets FREEFALL_LOG_TEXT=1</label></span>
+    <div class="panel"><p><b>Before:</b></p><div class="log" id="rB"></div><p style="margin-top:10px"><b>After:</b></p><div class="log" id="rA"></div></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band pale" id="speech">
+ <div class="in">
+  <h2>Find out who stops a spoken reply</h2>
+  <p>You said replies stop halfway. The full text is in <code>history.json</code>, so the brain sends all of it. The Mac app stops speech on the talk key, on Esc, on a voice change and maybe when the brain session reconnects. Today nothing logs which one. Ticket T-11 logs a start row and a stop row with <code>by=</code>. Start a reply, then stop it in different ways. The reply and speed are <span class="tag s">Simulated</span>.</p>
+  <div class="ctl" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+   <div><label for="wpm">Speaking speed: <output id="wpmo"></output></label><input type="range" id="wpm" min="100" max="300" step="10" value="180"></div>
+   <div class="row" style="align-items:end"><button id="sp0" class="pri">Start the reply</button></div>
+  </div>
+  <div class="row" style="margin-bottom:12px"><button data-by="talk_key">Press ⌃X</button><button data-by="escape">Press Esc</button><button data-by="voice_change">Change the voice</button><button data-by="session_replaced">Brain reconnects</button></div>
+  <div class="panel"><div class="words" id="wds"></div></div>
+  <div class="half" style="margin-top:12px">
+   <div class="panel"><h3>Log before the plan</h3><div class="log" id="spB"></div></div>
+   <div class="panel"><h3>Log after the plan</h3><div class="log" id="spA"></div></div>
+  </div>
+  <p class="small" style="margin-top:12px">Lead from the code (not proven): when the app replaces or closes a brain session, it may release the speaker mid-reply (<code>AppState.swift</code> near lines 564 and 699). If a real cut shows <code>by=session_replaced</code>, the fix goes there. If 20 long replies never cut, the plan closes it as "not reproduced, logging in place".</p>
+ </div>
+</section>
+
+<section class="band" id="build">
+ <div class="in">
+  <h2>The build: three builders, one ticket each at a time</h2>
+  <p>The build scheduler starts a ticket when its dependencies are finished and its role is free. Each role runs one agent at a time, so two agents never edit the same files. The hours are <span class="tag pb">plan estimates</span>. The schedule below is <span class="tag s">Simulated</span> with the scheduler's rules. Cut tickets to see the effect.</p>
+  <div class="ctl">
+   <div><label for="spd">Agents work at <output id="spdo"></output> of the estimate</label><input type="range" id="spd" min="0.25" max="2" step="0.05" value="1"></div>
+   <div class="verd" id="mk" style="align-self:end"></div>
+  </div>
+  <div class="panel">
+   <div id="gantt"></div>
+   <div class="axis" id="gax"></div>
+   <div class="keyrow"><span><b style="background:var(--co)"></b>Core ticket</span><span><b style="border:1.5px dashed var(--co)"></b>Stretch (opens after all core)</span><span><b style="background:var(--ink)"></b>Done gate</span></div>
+  </div>
+  <div class="panel" id="tinfo" style="margin-top:12px" aria-live="polite"><p class="small" style="margin:0">Select a block to read its ticket.</p></div>
+  <h3 style="margin-top:20px">Cut order (the CEO's list, first cut first)</h3>
+  <div class="cuts" id="cuts"></div>
+  <p class="small">Never cut: honest "done" (T-04), instant wait (T-05), browser exception and its limits (T-06), redaction (T-07), session header (T-08), the "open" fix (T-03), the build (T-16). If one fails, nothing ships.</p>
+ </div>
+</section>
+
+<section class="band pale" id="research">
+ <div class="in">
+  <h2>Why: agents are weak at finding targets and checking results</h2>
+  <p>Benchmarks grade the final state of the computer. They do not trust the agent's own "done". Humans still beat the best agents by a wide margin. Finding the right target on screen ("grounding") is a main cause of failure.</p>
+  <div class="half">
+   <div class="panel"><h3>Task success, % <span class="tag pb">Published</span></h3><div id="rb1"></div>
+    <p class="small">OSWorld: <a href="https://arxiv.org/abs/2404.07972">arXiv:2404.07972</a> (2024). Windows Agent Arena: <a href="https://arxiv.org/abs/2409.08264">arXiv:2409.08264</a>. AndroidWorld: <a href="https://arxiv.org/abs/2405.14573">arXiv:2405.14573</a>. UI-TARS-1.5-7B: Hugging Face card, 100 steps.</p></div>
+   <div class="panel"><h3>Finding targets on pro screens (ScreenSpot-Pro), % <span class="tag pb">Published</span></h3><div id="rb2"></div>
+    <p class="small"><a href="https://arxiv.org/abs/2504.07981">arXiv:2504.07981</a>; model cards for UI-TARS-1.5-7B and ShowUI-2B. Small models are weak at exact clicks, so the plan uses the local model for yes/no checks only.</p></div>
+  </div>
+  <h3 style="margin-top:24px">Local speech-to-text on this Mac <span class="tag m">Measured</span></h3>
+  <p>The real-time factor (RTF) is processing time divided by audio time. Move the slider to compute the wait after you stop talking. RTF was measured on one 9.9 s clip (n=1).</p>
+  <div class="ctl"><div><label for="al">You talk for: <output id="alo"></output></label><input type="range" id="al" min="1" max="60" step="1" value="8"></div></div>
+  <div class="panel" id="stt"></div>
+  <p class="small" style="margin-top:10px">Parakeet heard "Freefall" as "free fall". whisper-small got it right (n=1). Neither was tested on Tamil yet. Hands-free voice (voice detection + end-of-turn model) is phase 2. A full live local voice model (talks and listens at once) is too heavy for 32 GB next to the checker.</p>
+ </div>
+</section>
+
+<section class="band" id="decide">
+ <div class="in">
+  <h2>What you decide now</h2>
+  <div class="half">
+   <div>
+    <h3>Open risks (from the verifier)</h3>
+    <ul class="q">
+     <li>Not one evening. The critical path is about 30 hours of estimates.</li>
+     <li>The build needs the network for <code>make app-stable</code>.</li>
+     <li>Each agent test launch rotates your <code>brain.log</code> (5 kept), so old logs can drop out.</li>
+     <li>Busy pages may often end "still changing after 6 seconds".</li>
+     <li>The browser exception may still ask in some flows (stale reports, next-turn Return).</li>
+     <li>The confirm in story step 12 depends on which risk checker the app uses.</li>
+     <li>Any local process can connect to the brain's WebSocket. Browsers cannot.</li>
+    </ul>
+   </div>
+   <div>
+    <h3>Questions for you</h3>
+    <ul class="q">
+     <li><b>Logs:</b> keep what you say, hide only what Freefall types. Is that OK?</li>
+     <li><b>Model pull:</b> may an agent download <code>qwen3-vl:8b-instruct</code> (6.2 GB) after the demo, to test a faster checker?</li>
+     <li><b>Upstream:</b> should the fixes ever go to the original project? Nothing is pushed without you.</li>
+     <li><b>Suggested change:</b> drop T-13. The fundamentals brief is already saved.</li>
+    </ul>
+    <div class="panel pale" style="margin-top:14px">
+     <p style="margin:0">Reply in the chat with one of: <b>approve</b>, <b>approve with changes</b> (say which), or <b>stop</b>. Full plan: <code>docs/reliability/40-plan.md</code>. Scope and story: <code>docs/reliability/20-ceo-decision.md</code>.</p>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f1=x=>(Math.round(x*10)/10).toFixed(1);
+
+/* ---------- 1. Loop ---------- */
+const N=[
+ {id:'hear',n:'Hear',x:95,y:70,code:'Swift app: talk key, then speech-to-text',now:'You hold ⌃X and talk. Speech-to-text makes the text.',aft:'No change in the slice. Optional step 24 tries whisper:small, which heard "Freefall" correctly.',t:['T-19']},
+ {id:'plan',n:'Plan',x:285,y:70,code:'brain/loop.py, Brain._turn',now:'The planner (your ChatGPT plan) reads the screen and your words. It writes lines: open, click, type, press.',aft:'The planner stays on the ChatGPT plan. Instant commands still skip it.',t:[]},
+ {id:'gate',n:'Gate',x:475,y:70,code:'safety/gate.py',now:'Return with unknown focus asks for a confirm. No answer in 10 s counts as No, and the message says "command failed or denied".',aft:'After cmd+l in a browser, in the same turn, Return does not ask. Risky words still ask. A timeout says "nobody answered the confirm".',t:['T-06','T-09','T-10','T-14'],bug:1},
+ {id:'act',n:'Act',x:665,y:70,code:'Swift Executor',now:'The app opens apps and pages, clicks, types and presses keys. "open report.pdf" opens https://report.pdf.',aft:'Same actions. "open report.pdf" is not a website any more.',t:['T-03'],bug:1},
+ {id:'settle',n:'Settle',x:665,y:270,code:'brain/loop.py, _settle',now:'Planner tasks wait for a still screen (0.8 s quiet, 6 s max). Instant commands do not wait.',aft:'Instant commands wait too. The log gets settle_ms and settle=still or cap.',t:['T-05'],bug:1},
+ {id:'check',n:'Check',x:475,y:270,code:'_verify_done, decider step_done',now:'With no checker, the local fallback says p = 0.5. The threshold is 0.5, so every step passes as "done".',aft:'No checker gives no answer, so the task ends "unverified". The app says "Did it, but couldn\'t check".',t:['T-04'],bug:1},
+ {id:'reply',n:'Reply, log',x:285,y:270,code:'server/session.py, Speech.swift',now:'The reply shows and can be spoken. Logs have no session header, no confirm outcome and no speech stop cause.',aft:'Session header, step ids, confirm outcome, speech start and stop with who stopped it. Typed text is hidden.',t:['T-07','T-08','T-11','T-18'],bug:1},
+];
+let ver='after',tt='planner',sel='check',anim=null;
+const g=$('nodes');
+g.innerHTML=N.map(d=>`<g class="node" id="n-${d.id}" tabindex="0" role="button" aria-label="${d.n}" transform="translate(${d.x-65},${d.y-28})"><rect width="130" height="56" rx="6"/><text x="65" y="33" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">${d.n}</text></g>`).join('');
+const skipped=()=>tt==='instant'?(ver==='before'?['plan','gate','settle','check']:['plan','gate','check']):[];
+function drawLoop(){
+ $('vB').classList.toggle('on',ver==='before');$('vA').classList.toggle('on',ver==='after');
+ $('tP').classList.toggle('on',tt==='planner');$('tI').classList.toggle('on',tt==='instant');
+ const sk=skipped();
+ N.forEach(d=>{const e=$('n-'+d.id);e.classList.toggle('sel',d.id===sel);e.classList.toggle('bug',ver==='before'&&!!d.bug);e.classList.toggle('fix',ver==='after'&&!!d.bug);e.classList.toggle('skip',sk.includes(d.id))});
+ const inst=tt==='instant';
+ $('pInst').style.display=inst?'':'none';
+ $('pOld').style.display=$('tOld').style.display=inst&&ver==='before'?'':'none';
+ $('pNew').style.display=$('tNew').style.display=inst&&ver==='after'?'':'none';
+ const cap={
+  'before-planner':'Before: the check passes a fixed 0.5, so the task says "done" even while the page loads. A missed confirm stops the task as "failed or denied".',
+  'before-instant':'Before: "open YouTube in Brave" jumps to Act and replies at once. The page is still loading.',
+  'after-planner':'After: a real checker decides. With no checker, the task ends "Did it, but couldn\'t check".',
+  'after-instant':'After: the instant command waits for a still screen (6 s max), then ends "unverified", never "done".'}[ver+'-'+tt];
+ $('lcap').textContent=cap;
+ const d=N.find(x=>x.id===sel);
+ $('npanel').innerHTML=`<h3>${d.n}</h3><p class="small">Code: <code>${esc(d.code)}</code></p><p><b>Before the plan.</b> ${esc(d.now)}</p><p><b>After the plan.</b> ${esc(d.aft)}</p><p class="small" style="margin:0">Tickets: ${d.t.length?d.t.join(', '):'none'}</p>`;
+}
+N.forEach(d=>{const e=$('n-'+d.id);const go=()=>{sel=d.id;drawLoop()};e.addEventListener('click',go);e.addEventListener('keydown',k=>{if(k.key==='Enter'||k.key===' '){k.preventDefault();go()}})});
+$('vB').onclick=()=>{ver='before';drawLoop()};$('vA').onclick=()=>{ver='after';drawLoop()};
+$('tP').onclick=()=>{tt='planner';drawLoop()};$('tI').onclick=()=>{tt='instant';drawLoop()};
+const P=id=>{const d=N.find(x=>x.id===id);return[d.x,d.y]};
+function route(){
+ if(tt==='planner')return['hear','plan','gate','act','settle','check','reply'].map(P);
+ const top=[[95,42],[250,14],[510,14],[665,42]];
+ if(ver==='before')return[P('hear'),...top,P('act'),[730,80],[748,200],[640,326],[285,326],P('reply')];
+ return[P('hear'),...top,P('act'),P('settle'),[665,318],[285,318],P('reply')];
+}
+$('play').onclick=()=>{
+ if(anim)cancelAnimationFrame(anim);
+ const pts=route(),dot=$('dot');
+ if(RM){dot.setAttribute('opacity',0);return}
+ const seg=[];let L=0;for(let i=1;i<pts.length;i++){const l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(l);L+=l}
+ const dur=L*5,t0=performance.now();dot.setAttribute('opacity',1);
+ const step=now=>{let s=Math.min(1,(now-t0)/dur)*L,i=0;while(i<seg.length-1&&s>seg[i]){s-=seg[i];i++}
+  const r=seg[i]?s/seg[i]:1,a=pts[i],b=pts[i+1];dot.setAttribute('cx',a[0]+(b[0]-a[0])*r);dot.setAttribute('cy',a[1]+(b[1]-a[1])*r);
+  if(now-t0<dur)anim=requestAnimationFrame(step);else setTimeout(()=>dot.setAttribute('opacity',0),600)};
+ anim=requestAnimationFrame(step);
+};
+drawLoop();
+
+/* ---------- 2. Done check ---------- */
+const LIMIT=8;
+function verdict(before,ck,p,th,lat){
+ if(ck==='none'){
+  if(before)return p0=>({v:0.5>=th?'done':'keeps going',why:`No checker. The fallback says p = 0.50. 0.50 ${0.5>=th?'≥':'<'} threshold ${th.toFixed(2)}.`});
+  return()=>({v:'unverified',why:'No checker, so no answer. The app says "Did it, but couldn\'t check".'});
+ }
+ if(lat>LIMIT)return()=>({v:'unverified',why:`The check took ${f1(lat)} s. The limit is ${LIMIT} s, so it is a decision error.`});
+ return()=>({v:p>=th?'done':'keeps going',why:`p = ${p.toFixed(2)} ${p>=th?'≥':'<'} threshold ${th.toFixed(2)}.`});
+}
+function drawDone(){
+ const ck=$('ck').value,p=+$('pv').value,th=+$('th').value,lat=+$('lat').value,loaded=$('truth').value==='1';
+ $('pvo').textContent=ck==='none'?'none':p.toFixed(2);$('pv').disabled=ck==='none';
+ $('tho').textContent=th.toFixed(2);$('lato').textContent=f1(lat)+' s';
+ [['dB',true],['dA',false]].forEach(([id,b])=>{
+  const r=verdict(b,ck,p,th,lat)();const fake=r.v==='done'&&!loaded;
+  $(id).textContent=r.v==='done'?(fake?'"Done", but false':'"Done", and true'):r.v==='unverified'?'"Did it, but couldn\'t check"':'Keeps going: next turn';
+  $(id).className='verd '+(fake?'bad':r.v==='done'?'good':'');
+  $(id+'x').textContent=r.why+(fake?' The page is still loading. This is the bug you saw.':'');
+ });
+ const L=+$('ld').value/100,a=+$('acc').value/100;$('ldo').textContent=Math.round(L*100)+'%';$('acco').textContent=Math.round(a*100)+'%';
+ const mix=b=>{
+  if(ck==='none')return b?(0.5>=th?{fd:L,td:1-L,u:0,k:0}:{fd:0,td:0,u:0,k:1}):{fd:0,td:0,u:1,k:0};
+  if(lat>LIMIT)return{fd:0,td:0,u:1,k:0};
+  return{fd:L*(1-a),td:(1-L)*a,u:0,k:L*a+(1-L)*(1-a)};
+ };
+ [['sB',true],['sA',false]].forEach(([id,b])=>{const m=mix(b);const c=[['fd','var(--acc)'],['td','var(--co)'],['u','var(--mut)'],['k','var(--line)']];
+  $(id).innerHTML=c.map(([k,col])=>`<i style="width:${m[k]*100}%;background:${col}" title="${k}"></i>`).join('');
+  $(id+'t').textContent=`${Math.round(m.fd*100)} false done, ${Math.round(m.td*100)} true done, ${Math.round(m.u*100)} unverified, ${Math.round(m.k*100)} extra turns`;});
+}
+['ck','pv','th','lat','truth','ld','acc'].forEach(i=>$(i).addEventListener('input',drawDone));
+$('warm').onclick=()=>{$('lat').value=3.5;drawDone()};$('cold').onclick=()=>{$('lat').value=10.7;drawDone()};
+drawDone();
+
+/* ---------- 3. Settle ---------- */
+let seed=7;
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const XMAX=14;
+function events(){
+ const r=rng(seed),fd=+$('fd').value,dt=+$('dt').value,gp=+$('gp').value,bz=+$('bz').value;
+ const ev=[];let t=fd;const end=fd+dt;
+ while(t<=end){ev.push({t,k:'draw'});t+=0.05+r()*Math.max(0.01,gp-0.05)}
+ const done=ev[ev.length-1].t;
+ if(bz>0)for(let u=done+bz*(0.3+0.7*r());u<XMAX;u+=bz*(0.7+0.6*r()))ev.push({t:u,k:'busy'});
+ ev.sort((a,b)=>a.t-b.t);return{ev,done};
+}
+function settle(ev,q,mx){
+ if(!ev.length||ev[0].t>mx)return{t:mx,k:'cap'};
+ let now=ev[0].t;
+ for(;;){const w=Math.min(q,mx-now);const nx=ev.find(e=>e.t>now&&e.t<=now+w);
+  if(nx){now=nx.t;continue}
+  return w>=q?{t:now+q,k:'still',from:now}:{t:mx,k:'cap'};}
+}
+let playT=-1,pAnim=null;
+function drawSettle(){
+ const q=+$('qw').value,mx=+$('mx').value;
+ $('fdo').textContent=f1(+$('fd').value)+' s';$('dto').textContent=f1(+$('dt').value)+' s';$('gpo').textContent=(+$('gp').value).toFixed(2)+' s';
+ $('bzo').textContent=+$('bz').value?f1(+$('bz').value)+' s':'off';$('qwo').textContent=f1(q)+' s';$('mxo').textContent=f1(mx)+' s';
+ const {ev,done}=events(),o={t:ev[0].t},n=settle(ev,q,mx);
+ const svg=$('ssvg'),W=svg.clientWidth||700,H=230,l=30,rgt=10,top=26,base=180,X=t=>l+(W-l-rgt)*Math.min(t,XMAX)/XMAX;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ let s='';
+ for(let i=0;i<=XMAX;i+=W<500?2:1)s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${base}" y2="${base+5}" stroke="currentColor"/><text x="${X(i)}" y="${base+19}" font-size="12" text-anchor="middle" fill="currentColor">${i}s</text>`;
+ s+=`<line x1="${l}" x2="${W-rgt}" y1="${base}" y2="${base}" stroke="currentColor"/>`;
+ s+=`<rect x="${X(0)}" y="${top}" width="${X(done)-X(0)}" height="${base-top}" fill="var(--pale)"/>`;
+ s+=`<text x="${X(0)+4}" y="${top+14}" font-size="12" fill="var(--mut)">page drawing</text>`;
+ if(n.k==='still')s+=`<rect x="${X(n.from)}" y="${top}" width="${Math.max(1,X(n.t)-X(n.from))}" height="${base-top}" fill="var(--co)" opacity=".18"/>`;
+ s+=ev.map(e=>`<line x1="${X(e.t)}" x2="${X(e.t)}" y1="${base}" y2="${e.k==='draw'?base-100:base-50}" stroke="${e.k==='draw'?'var(--ink)':'var(--acc)'}" stroke-width="2"/>`).join('');
+ s+=`<line x1="${X(mx)}" x2="${X(mx)}" y1="${top-6}" y2="${base}" stroke="var(--mut)" stroke-width="1.5"/><text x="${X(mx)}" y="${top-10}" font-size="12" text-anchor="middle" fill="var(--mut)">max</text>`;
+ const mk=(t,c,txt,dy)=>`<line x1="${X(t)}" x2="${X(t)}" y1="${top}" y2="${base}" stroke="${c}" stroke-width="2.5" stroke-dasharray="6 4"/><text x="${Math.min(X(t)+4,W-90)}" y="${base-dy}" font-size="12" font-weight="600" fill="${c}">${txt}</text>`;
+ s+=mk(o.t,'var(--acc)','old reply',112)+mk(n.t,'var(--co)','new reply',128);
+ if(playT>=0)s+=`<line x1="${X(playT)}" x2="${X(playT)}" y1="${top-6}" y2="${base}" stroke="var(--ink)" stroke-width="3"/>`;
+ svg.innerHTML=s;
+ const early=t=>done-t;
+ const eo=early(o.t);$('sO').textContent=`Replies at ${f1(o.t)} s`;$('sO').className='verd bad';
+ $('sOx').textContent=`The page finishes at ${f1(done)} s. The old rule replies ${f1(eo)} s too early.`;
+ const en=early(n.t);
+ $('sN').textContent=`Replies at ${f1(n.t)} s, ${n.k==='still'?'screen still':'cap reached'}`;
+ $('sN').className='verd '+(en>0.05?'bad':'good');
+ $('sNx').textContent=en>0.05?`Still ${f1(en)} s too early: a pause while drawing was longer than the ${f1(q)} s quiet window. Raise the window to see the trade-off.`:
+  n.k==='still'?`It waited ${f1(n.t-done)} s after the page finished. Log: settle=still settle_ms=${Math.round(n.t*1000)}.`:
+  `The screen never stayed quiet for ${f1(q)} s. Reply: "the page was still changing after ${f1(mx)} seconds". Log: settle=cap.`;
+}
+['fd','dt','gp','bz','qw','mx'].forEach(i=>$(i).addEventListener('input',drawSettle));
+$('reseed').onclick=()=>{seed=Math.floor(Math.random()*1e9);drawSettle()};
+$('yt').onclick=()=>{$('fd').value=0.3;$('dt').value=3;$('gp').value=0.4;$('bz').value=0.6;$('qw').value=0.8;$('mx').value=6;drawSettle()};
+$('splay').onclick=()=>{if(RM)return;cancelAnimationFrame(pAnim);const t0=performance.now();
+ const st=now=>{playT=(now-t0)/1000;drawSettle();if(playT<XMAX)pAnim=requestAnimationFrame(st);else{playT=-1;drawSettle()}};pAnim=requestAnimationFrame(st)};
+const sro=new ResizeObserver(drawSettle);sro.observe($('ssvg'));
+
+/* ---------- 4. Gate ---------- */
+const RISKY=new RegExp(String.raw`\b(send(?:s|ing)?|sent|submit(?:s|ting)?|submissions?|repl(?:y|ies|ying)|forward(?:s|ing)?|publish(?:es|ing)?|post(?:s|ing)?|tweet(?:s|ing)?|delet(?:e|es|ing|ions?)|remov(?:e|es|ing|al)|eras(?:e|es|ing|ure)|trash(?:es|ing)?|empty(?:ing)?\s+(?:the\s+)?trash|permanently|uninstall(?:s|ing)?|format|rm\s+-rf|drop\s+table|buy(?:s|ing)?|purchas(?:e|es|ing)|pay(?:s|ing)?|payments?|checkout|plac(?:e|es|ing)\s+(?:an?\s+|the\s+|your\s+)?orders?|order\s+now|transfer(?:s|ring)?|wires?|passwords?|passcodes?|passphrases?|credentials?|(?:api|secret|private)\s+keys?|unsubscrib(?:e|es|ing)|sign(?:s|ing)?\s*in|log(?:s|ging)?\s*in|logins?|resend(?:s|ing)?|cancel(?:s|ing|ling)?\s+(?:my\s+|the\s+|your\s+)?(?:subscriptions?|membership|plan|account|order))\b`,'i');
+const BROWSER_APPS=['Brave Browser','Google Chrome','Safari','Firefox','Arc','Microsoft Edge','Opera','Vivaldi'];
+function gateRun(before){
+ const app=$('gapp').value,fresh=$('gfresh').value==='1',cl=$('gcl').checked,same=$('gsame').checked,txt=$('gtxt').value,risk=RISKY.test(txt);
+ const L=[];if(cl)L.push({c:'press cmd+l',v:'allow',why:'a key shortcut'});
+ L.push(risk?{c:`type "${txt}"`,v:'ask',why:'risky word in the text'}:{c:`type "${txt}"`,v:'allow',why:'no risky word'});
+ const ret={c:'press return'+(same?'':' (next turn)')};
+ if(before){ret.v='ask';ret.why='focused element is unknown'}
+ else{const miss=[];if(!BROWSER_APPS.includes(app))miss.push('not a browser');if(!fresh)miss.push('stale frontmost report');if(!cl)miss.push('no cmd+l');if(!same)miss.push('not the same turn');if(risk)miss.push('risky text');
+  if(miss.length){ret.v='ask';ret.why=miss.join(', ')}else{ret.v='allow';ret.why='address bar after cmd+l'}}
+ L.push(ret);return L;
+}
+function gateOutcome(L,before,ans,cd){
+ const asks=L.filter(x=>x.v==='ask').length;
+ if(!asks)return{m:'The search runs. No pill.',ok:1,log:'confirm: none'};
+ if(ans==='yes')return{m:`You click Yes ${asks>1?'twice':''}. The search runs.`,ok:1,log:`confirm answer=yes wait_ms=1200`};
+ if(ans==='no')return{m:'Task stopped: command failed or denied.',ok:0,log:'confirm answer=no wait_ms=1200'};
+ return before?{m:'Task stopped: command failed or denied.',ok:0,log:''}:{m:'Stopped: nobody answered the confirm.',ok:0,log:`confirm answer=timeout wait_ms=${cd*1000}`};
+}
+function drawGate(showOutcome){
+ const cd=+$('gcd').value;$('gcdo').textContent=cd+' s';
+ [['gB',true],['gA',false]].forEach(([id,b])=>{const L=gateRun(b);
+  $(id).innerHTML=L.map(x=>`<li><code>${esc(x.c)}</code><span class="${x.v==='allow'?'v-allow':'v-ask'}">${x.v==='allow'?'allow':'ask'} <span class="small">(${esc(x.why)})</span></span></li>`).join('');
+  const o=gateOutcome(L,b,$('gans').value,cd);
+  $(id+'m').textContent=showOutcome?o.m:'';$(id+'m').className='verd '+(o.ok?'good':'bad');
+  if(!b)$('gLog').textContent=showOutcome?(o.log||'')+(o.log?'\n':'')+'step rows: '+L.map(x=>`${x.c.split(' ')[0]}=${x.v}`).join(', '):'Run the turn to see the log rows.';
+ });
+}
+let gTimer=null;
+$('grun').onclick=()=>{
+ clearInterval(gTimer);drawGate(false);
+ const ask=gateRun(true).concat(gateRun(false)).some(x=>x.v==='ask');
+ if(!ask){$('gpill').innerHTML='';drawGate(true);return}
+ const cd=+$('gcd').value,ans=$('gans').value,stopAt=ans==='none'?cd:Math.min(1.2,cd);
+ $('gpill').innerHTML=`<div class="pill" role="status"><b>Run this action?</b><span class="track"><i id="gbar"></i></span><span id="gsec">${cd} s</span></div>`;
+ if(RM){$('gpill').innerHTML='';drawGate(true);return}
+ const t0=performance.now();
+ gTimer=setInterval(()=>{const e=(performance.now()-t0)/1000;$('gbar').style.width=Math.max(0,100*(1-e/cd))+'%';$('gsec').textContent=Math.max(0,cd-e).toFixed(1)+' s';
+  if(e>=stopAt){clearInterval(gTimer);$('gpill').innerHTML='';drawGate(true)}},100);
+};
+['gapp','gfresh','gtxt','gcd','gcl','gsame','gans'].forEach(i=>$(i).addEventListener('input',()=>drawGate(false)));
+drawGate(false);
+
+/* ---------- 5. Open rule + redaction ---------- */
+const SITES={youtube:'https://www.youtube.com','youtube studio':'https://studio.youtube.com',google:'https://www.google.com',gmail:'https://mail.google.com','google drive':'https://drive.google.com','google maps':'https://maps.google.com',github:'https://github.com',chatgpt:'https://chatgpt.com',claude:'https://claude.ai',reddit:'https://www.reddit.com',linkedin:'https://www.linkedin.com',instagram:'https://www.instagram.com',facebook:'https://www.facebook.com',twitter:'https://x.com',wikipedia:'https://www.wikipedia.org','stack overflow':'https://stackoverflow.com',netflix:'https://www.netflix.com',amazon:'https://www.amazon.in','whatsapp web':'https://web.whatsapp.com'};
+const BROWSERS={brave:'Brave Browser','brave browser':'Brave Browser',chrome:'Google Chrome','google chrome':'Google Chrome',safari:'Safari',firefox:'Firefox',arc:'Arc',edge:'Microsoft Edge','microsoft edge':'Microsoft Edge',opera:'Opera',vivaldi:'Vivaldi'};
+const SITE_RE=/^(?:open(?:\s+up)?|go\s+to|visit|launch|show(?:\s+me)?)\s+(?:the\s+|my\s+)?(?<site>[\w.-]+(?:\s[\w.-]+)?)(?:\s+(?:website|site|page|web\s*site|dot\s+com))?(?:\s+(?:in|on|with|using)\s+(?:the\s+|my\s+)?(?<browser>[\w ]+?)(?:\s+browser)?)?$/i;
+const DOMAIN=/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/i;
+const ENDS=['com','org','net','io','dev','ai','co','in','edu','gov','me','tv'];
+const URLRE=/^https?:\/\/[^\s"]+?(?:\s+in\s+(.{1,80}))?$/i;
+function siteUrl(text,after){
+ const raw=text.trim().replace(/^(?:open|go to|visit)\s+(?=https?:)/i,'');
+ const um=raw.match(URLRE);if(um)return raw;
+ const m=text.trim().match(SITE_RE);if(!m)return null;
+ let site=m.groups.site.toLowerCase().trim();
+ if(site.endsWith(' dot com'))site=site.slice(0,-8).replace(/ /g,'')+'.com';
+ let url=SITES[site]||null;
+ if(!url&&DOMAIN.test(site)){const end=site.split('.').pop();if(!after||ENDS.includes(end)||site.startsWith('www.'))url='https://'+site}
+ if(!url)return null;
+ const b=m.groups.browser;if(!b)return url;
+ const app=BROWSERS[b.toLowerCase().trim()];return app?`${url} in ${app}`:null;
+}
+const show=r=>r?`web page <code>${esc(r)}</code>`:'not a web page: opens as an app or a file, or goes to the planner';
+function drawOpen(){const t=$('otxt').value;$('oB').innerHTML=show(siteUrl(t,false));$('oA').innerHTML=show(siteUrl(t,true))}
+const OC=['open youtube in brave','open report.pdf','open youtube.com in Brave','open keynote.app','open notes.txt','open github','open youtube in notes','open https://example.org in Safari'];
+$('ochips').innerHTML=OC.map((c,i)=>`<button data-o="${i}">${esc(c)}</button>`).join('');
+$('ochips').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('otxt').value=OC[+b.dataset.o];drawOpen()};
+$('otxt').addEventListener('input',drawOpen);drawOpen();
+
+function redact(line){
+ const el=line.match(/^(#\d+\s+\w+\s+"[^"]*")\s*=\s*"(.*)"$/);
+ if(el)return`${el[1]} = "<redacted ${el[2].length} chars>"`;
+ const m=line.match(/^\s*(type|write)\s*:?\s*(#\d+\s+)?(.*)$/i);
+ if(!m||!m[3])return line;
+ let p=m[3].trim();const q=p.match(/^(["'])((?:\\.|(?!\1).)*)\1?$/);if(q)p=q[2].replace(/\\(.)/g,'$1');
+ return`${m[1].toLowerCase()} ${m[2]||''}"<redacted ${p.length} chars>"`;
+}
+function drawRed(){const t=$('rtxt').value;$('rB').textContent=t;$('rA').textContent=$('rraw').checked?t:redact(t)}
+const RC=['type "s3cret-xyz"','type s3cret-xyz',"Type: 's3cret-xyz'",'write "dear team, the password is hunter2"','#3 textfield "Search" = "s3cret-xyz"','press return'];
+$('rchips').innerHTML=RC.map((c,i)=>`<button data-r="${i}">${esc(c)}</button>`).join('');
+$('rchips').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('rtxt').value=RC[+b.dataset.r];drawRed()};
+$('rtxt').addEventListener('input',drawRed);$('rraw').addEventListener('input',drawRed);drawRed();
+
+/* ---------- 6. Speech ---------- */
+const REPLY='A Docker volume is storage that Docker owns and manages. It lives inside Docker\'s own folder, and Docker can back it up, move it and share it between containers. A bind mount is a folder from your Mac that you plug into the container. You choose the exact path. Use a volume for database data. Use a bind mount when you edit code on your Mac and want the container to see the change at once.';
+const W=REPLY.split(' ');let si=0,sTimer=null,sOn=false;
+const stamp=()=>new Date().toLocaleTimeString([],{hour12:false});
+function drawWords(stop){$('wds').innerHTML=W.map((w,i)=>`<span class="${i<si?'said':stop!=null?'gone':''}">${esc(w)}</span>`).join(' ')}
+function chars(n){return W.slice(0,n).join(' ').length}
+function stopSpeech(by){
+ if(!sOn)return;clearInterval(sTimer);sOn=false;drawWords(by==='finished'?null:1);
+ $('spB').textContent+=`${stamp()} speech stopped (no cause logged)\n`;
+ $('spA').textContent+=`${stamp()} {"event":"speech","state":"stop","by":"${by}","chars_spoken":${chars(si)},"chars_total":${REPLY.length}}\n`;
+}
+$('wpm').addEventListener('input',()=>$('wpmo').textContent=$('wpm').value+' words a minute');$('wpmo').textContent='180 words a minute';
+$('sp0').onclick=()=>{clearInterval(sTimer);si=0;sOn=true;drawWords();
+ $('spB').textContent=`${stamp()} reply saved to history.json (${REPLY.length} chars)\n`;
+ $('spA').textContent=`${stamp()} {"event":"speech","state":"start","chars_total":${REPLY.length}}\n`;
+ sTimer=setInterval(()=>{si++;drawWords();if(si>=W.length)stopSpeech('finished')},60000/+$('wpm').value)};
+document.querySelectorAll('[data-by]').forEach(b=>b.onclick=()=>stopSpeech(b.dataset.by));
+drawWords();$('spB').textContent='Start the reply.';$('spA').textContent='Start the reply.';
+
+/* ---------- 7. Build schedule ---------- */
+const T=[
+['T-01','qa',1,[],'Baseline: run both test suites on the untouched tree'],
+['T-02','mac',2,['T-01'],'Wire contract: confirm timed_out, new speech.event'],
+['T-03','brain',1.5,['T-01'],'R-REG-01: open report.pdf is not a web page'],
+['T-04','brain',2.5,['T-02'],'R-VER-01: no checker means unverified'],
+['T-05','brain',3.5,['T-04'],'R-VER-02: instant open waits for a still screen'],
+['T-06','brain',6,['T-01'],'R-BRW-01/02: narrow address-bar exception'],
+['T-07','brain',5,['T-02'],'R-LOG-04: typed text out of logs, keep 30 session files'],
+['T-08','brain',3,['T-07'],'R-LOG-01: session header in every app session file'],
+['T-09','brain',3,['T-02'],'R-GATE-01 brain: timeout logged, "nobody answered"'],
+['T-10','mac',3,['T-02'],'R-GATE-01 Mac: pill reports timeout apart from No'],
+['T-11','mac',12,['T-10'],'R-LOG-02: speech start and stop with who stopped it'],
+['T-12','qa',4.5,['T-01'],'R-TST-02: grader for tasks 1 to 3'],
+['T-13','qa',3.5,[],'R-DOC-02: save the fundamentals note again'],
+['T-14','qa',2.5,['T-06','T-07'],'Safety and privacy checks: try to break the exception and redaction'],
+['T-15','qa',1.5,['T-12'],'Your 23-step test script, preflight and reset steps'],
+['T-16','qa',2.5,['T-03','T-05','T-06','T-08','T-09','T-10','T-11','T-14'],'Build the app, Quit check, FixtureApp run, both suites'],
+['T-17','qa',2,['T-12','T-13','T-15','T-16'],'Run the done gate and freeze the tree','gate'],
+['T-18','brain',3,['T-05','T-09'],'R-LOG-03: one step id per command','stretch'],
+['T-19','qa',1,['T-15'],'R-STT-01: check whisper:small, write optional step 24','stretch'],
+].map(([id,role,h,dep,title,kind])=>({id,role,h,dep,title,kind:kind||'core'}));
+const CUT=[['T-19','Speech-to-text switch (step 24)'],['T-13','Re-save the fundamentals note (already done)'],['T-12','Grader (fall back to jq lines)'],['T-11','Speech stop logging'],['T-18','Step ids (keep confirm rows)']];
+const cut=new Set(['T-13']);
+$('cuts').innerHTML=CUT.map(([id,n])=>`<span class="chk"><input type="checkbox" id="c-${id}" ${cut.has(id)?'checked':''}><label class="chk" for="c-${id}" style="margin:0">Cut ${id}: ${esc(n)}</label></span>`).join('');
+CUT.forEach(([id])=>$('c-'+id).addEventListener('input',e=>{e.target.checked?cut.add(id):cut.delete(id);drawBuild()}));
+let hl=null;
+function schedule(k){
+ const tk=T.filter(t=>!cut.has(t.id)).map(t=>({...t,dep:t.dep.filter(d=>!cut.has(d)),d:t.h*k}));
+ const fin={},free={brain:0,mac:0,qa:0},out=[];let left=tk.slice();
+ const coreIds=tk.filter(t=>t.kind==='core').map(t=>t.id);
+ let guard=0;
+ while(left.length&&guard++<500){
+  const ready=left.filter(t=>t.dep.every(d=>d in fin)&&(t.kind!=='stretch'||coreIds.every(c=>c in fin)));
+  let best=null;
+  for(const t of ready){const st=Math.max(free[t.role],...t.dep.map(d=>fin[d]),t.kind==='stretch'?Math.max(0,...coreIds.map(c=>fin[c])):0);
+   if(!best||st<best.st||(st===best.st&&t.id<best.t.id))best={t,st}}
+  if(!best)break;
+  const e=best.st+best.t.d;fin[best.t.id]=e;free[best.t.role]=e;out.push({...best.t,s:best.st,e});left=left.filter(x=>x!==best.t);
+ }
+ return out;
+}
+function drawBuild(){
+ const k=+$('spd').value;$('spdo').textContent=Math.round(k*100)+'%';
+ const S=schedule(k),end=Math.max(...S.map(x=>x.e)),sum=S.reduce((a,x)=>a+x.d,0);
+ $('mk').innerHTML=`${f1(end)} h to the done gate <span class="small">(${f1(sum)} h of agent work)</span>`;
+ const lanes={brain:'Brain dev',mac:'Mac dev',qa:'QA'};
+ $('gantt').innerHTML=Object.entries(lanes).map(([r,n])=>`<div class="lane"><span class="small">${n}</span><div class="tr">${S.filter(x=>x.role===r).map(x=>`<button class="blk ${x.kind==='stretch'?'st':x.kind==='gate'?'gt':''} ${hl===x.id?'hl':''}" data-t="${x.id}" style="left:${x.s/end*100}%;width:${x.d/end*100}%" title="${x.id}: ${esc(x.title)}">${x.d/end>0.045?x.id.slice(2):''}</button>`).join('')}</div></div>`).join('');
+ const stp=end>40?10:5;let ax='';for(let h=0;h<=end;h+=stp)ax+=`<span style="left:${h/end*100}%">${h} h</span>`;$('gax').innerHTML=ax;
+ if(hl){const x=S.find(t=>t.id===hl);$('tinfo').innerHTML=x?`<h3>${x.id}: ${esc(x.title)}</h3><p class="small" style="margin:0">Role: ${x.role}. Estimate ${f1(x.h)} h, here ${f1(x.d)} h. Starts at ${f1(x.s)} h, ends at ${f1(x.e)} h. Waits for: ${x.dep.length?x.dep.join(', '):'nothing'}.</p>`:'<p class="small" style="margin:0">That ticket is cut.</p>'}
+}
+$('gantt').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;hl=b.dataset.t;drawBuild()};
+$('spd').addEventListener('input',drawBuild);drawBuild();
+
+/* ---------- 8. Research ---------- */
+const bars=(rows,max)=>rows.map(([n,v,c])=>`<div class="rb"><span>${esc(n)}</span><div class="bar"><i style="width:${v/max*100}%;background:${c}"></i></div><b>${v}</b></div>`).join('');
+$('rb1').innerHTML=bars([['OSWorld: humans',72.36,'var(--ink)'],['OSWorld: best model (2024)',12.24,'var(--co)'],['UI-TARS-1.5-7B on OSWorld',27.5,'var(--co)'],['Windows Agent Arena: humans',74.5,'var(--ink)'],['Windows Agent Arena: Navi',19.5,'var(--co)'],['AndroidWorld: best baseline',30.6,'var(--co)']],100);
+$('rb2').innerHTML=bars([['Best model at release',18.9,'var(--co)'],['ScreenSeekeR (planner-guided search)',48.1,'var(--co)'],['UI-TARS-1.5-7B',49.6,'var(--co)'],['ShowUI-2B (small)',7.7,'var(--acc)']],100);
+function drawStt(){const a=+$('al').value;$('alo').textContent=a+' s';
+ const r=[['Parakeet v3 (RTF 0.030)',a*0.030],['whisper-small (RTF 0.112)',a*0.112]];const mx=a*0.112;
+ $('stt').innerHTML=r.map(([n,v])=>`<div class="rb"><span>${n}</span><div class="bar"><i style="width:${v/Math.max(mx,0.001)*100}%;background:var(--co)"></i></div><b>${v.toFixed(2)} s</b></div>`).join('')+`<p class="small" style="margin:6px 0 0">The checker adds 3.5 s warm or 10.7 s cold (measured). Speech-to-text is not the slow part.</p>`}
+$('al').addEventListener('input',drawStt);drawStt();
+}
+</script>
+</body>
+</html>
