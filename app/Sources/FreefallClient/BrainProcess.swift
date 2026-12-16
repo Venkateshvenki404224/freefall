@@ -125,9 +125,12 @@ public final class BrainProcess {
         p.arguments = cmd.arguments
         p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys)
         let log = logURL
+        Self.rotate(log, keep: 5)
         // Owner-only log (0600): it never holds keys, but it holds what the brain said.
-        FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        let header = "=== brain started \(ISO8601DateFormatter().string(from: Date())) provider=\(providerSpec)\n"
+        FileManager.default.createFile(atPath: log.path, contents: Data(header.utf8), attributes: [.posixPermissions: 0o600])
         if let h = try? FileHandle(forWritingTo: log) {
+            h.seekToEndOfFile()  // after the header line
             p.standardOutput = h
             p.standardError = h
         }
@@ -159,6 +162,20 @@ public final class BrainProcess {
     func simulateAppExit() {
         try? stdinPipe?.fileHandleForWriting.close()
         stdinPipe = nil
+    }
+
+    /// brain.log -> brain.1.log -> ... -> brain.<keep>.log: earlier sessions stay readable.
+    static func rotate(_ log: URL, keep: Int) {
+        let fm = FileManager.default
+        let base = log.deletingPathExtension().path
+        func numbered(_ i: Int) -> String { "\(base).\(i).log" }
+        try? fm.removeItem(atPath: numbered(keep))
+        if keep > 1 {
+            for i in stride(from: keep - 1, through: 1, by: -1) where fm.fileExists(atPath: numbered(i)) {
+                try? fm.moveItem(atPath: numbered(i), toPath: numbered(i + 1))
+            }
+        }
+        if fm.fileExists(atPath: log.path) { try? fm.moveItem(atPath: log.path, toPath: numbered(1)) }
     }
 
     func logTail(bytes: Int = 4000) -> String {

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import os
 import struct
 import sys
 import time
@@ -132,6 +133,12 @@ def _point(value):
 def log(line: str) -> None:
     """One line on stderr: the app keeps the brain's stderr as brain.log."""
     print(line, file=sys.stderr, flush=True)
+
+
+def trace(line: str) -> None:
+    """FREEFALL_TRACE=1: the brain's step-by-step lines (what it ran, step_done
+    verdicts, waits) in brain.log, with the wall-clock time."""
+    log(f"{time.strftime('%H:%M:%S')} {line}")
 
 
 def failure_message(result) -> str:
@@ -659,7 +666,7 @@ class Session:
             clock=self.clock,
             tasks=self.tasks,
             gate=WireGate(self, decision),
-            printer=lambda _: None,
+            printer=trace if os.environ.get("FREEFALL_TRACE") == "1" else (lambda _: None),
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.target_app and not self.local else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,

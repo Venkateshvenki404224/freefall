@@ -91,6 +91,14 @@ public enum BrainLaunch {
         env["FREEFALL_APP_KEYS"] = given.keys.sorted().joined(separator: ",")
         env["FREEFALL_EXIT_WITH_APP"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
+        // Diagnostics (this fork): a JSONL record of every session and the
+        // brain's step lines in brain.log, unless the user's environment
+        // already decides. Everything stays in ~/Library/Logs/Freefall.
+        if env["FREEFALL_LOG_SESSIONS"] == nil { env["FREEFALL_LOG_SESSIONS"] = "1" }
+        if env["FREEFALL_RUNS_DIR"] == nil, let home = env["HOME"], !home.isEmpty {
+            env["FREEFALL_RUNS_DIR"] = home + "/Library/Logs/Freefall/runs"
+        }
+        if env["FREEFALL_TRACE"] == nil { env["FREEFALL_TRACE"] = "1" }
         return env
     }
 
