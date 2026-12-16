@@ -1330,12 +1330,15 @@ class Brain:
         last = first
         while (left := deadline - loop.time()) > 0:
             base = last
+            window = min(self.cfg.settle_quiet_s, left)
             nxt = await self.ring.wait_for(
                 lambda f, base=base: f.seq > base.seq and f.changed and not self._small_change(f, base),
-                min(self.cfg.settle_quiet_s, left),
+                window,
             )
             if nxt is None:
-                return  # still for settle_quiet_s: settled
+                if window >= self.cfg.settle_quiet_s:
+                    return  # still for settle_quiet_s: settled
+                break  # the deadline cut the quiet window short: not proven still
             last = nxt
         self.print(f"screen still changing after {self.cfg.settle_max_s:.1f}s, judging the newest frame")
 
