@@ -194,7 +194,7 @@ import Testing
         #expect(WebOpen.parse("http://localhost:8000/x")?.app == nil)
         #expect(WebOpen.parse("javascript:alert(1)") == nil)
         #expect(WebOpen.parse("file:///etc/passwd") == nil)
-        #expect(WebOpen.parse("https://user:pw@evil.com") == nil)
+        #expect(WebOpen.parse("https://user:pw@example.com") == nil)
         #expect(WebOpen.parse("https://nodot") == nil)
         #expect(WebOpen.parse("Safari") == nil)
     }
