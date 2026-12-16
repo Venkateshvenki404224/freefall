@@ -79,6 +79,11 @@ class BrainConfig:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    # After the first reaction, keep waiting until the screen has been still
+    # (no large change) for settle_quiet_s, at most settle_max_s in all: a page
+    # that starts loading changes pixels at once, but is not loaded yet.
+    settle_quiet_s: float = 0.8
+    settle_max_s: float = 6.0
     dry_run: bool = True
     verify_done: bool = True
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
@@ -1309,9 +1314,26 @@ class Brain:
         return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
 
     async def _settle(self) -> None:
-        """Wait (bounded) until the screen shows a reaction to our last action."""
-        if not self.cfg.dry_run and self._last_dispatch_t is not None:
-            await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
+        """Wait (bounded) until the screen shows a reaction to our last action,
+        then until it stops changing (a loading page, an opening window)."""
+        if self.cfg.dry_run or self._last_dispatch_t is None:
+            return
+        first = await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
+        if first is None or self.cfg.settle_quiet_s <= 0:
+            return
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, self.cfg.settle_max_s - self.cfg.app_response_timeout_s)
+        last = first
+        while (left := deadline - loop.time()) > 0:
+            base = last
+            nxt = await self.ring.wait_for(
+                lambda f, base=base: f.seq > base.seq and f.changed and not self._small_change(f, base),
+                min(self.cfg.settle_quiet_s, left),
+            )
+            if nxt is None:
+                return  # still for settle_quiet_s: settled
+            last = nxt
+        self.print(f"screen still changing after {self.cfg.settle_max_s:.1f}s, judging the newest frame")
 
     async def _app_state(self, frame: Frame) -> str:
         """Element names and values for a step_done question, so a decider

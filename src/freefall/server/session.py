@@ -642,12 +642,18 @@ class Session:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
+        verification = decision
+        if cfg.verifier and cfg.verifier != "auto" and not decider:
+            try:
+                verification = get_decider(cfg.verifier, cfg)
+            except Exception as exc:
+                log(f"verifier {cfg.verifier} unavailable ({type(exc).__name__}): using {cfg.decider}")
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
-            decider=decision,
+            decider=verification,
             ring=self.ring,
             executor=sink,
             clock=self.clock,
@@ -665,6 +671,8 @@ class Session:
                 max_tokens=cfg.max_tokens,
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
+                settle_quiet_s=cfg.settle_quiet_s,
+                settle_max_s=cfg.settle_max_s,
                 coordinate_space=cfg.coordinate_space,
                 language=cfg.stt_language,
                 guide=guide,

@@ -777,6 +777,8 @@ async def _run_async(args, cfg: Config) -> int:
             max_tokens=cfg.max_tokens,
             frames_per_turn=cfg.frames_per_turn,
             app_response_timeout_s=cfg.app_response_timeout_s,
+            settle_quiet_s=cfg.settle_quiet_s,
+            settle_max_s=cfg.settle_max_s,
             coordinate_space=cfg.coordinate_space,
             language=cfg.stt_language,
             dry_run=not live,
@@ -1399,12 +1401,39 @@ def _notes_json(args, cfg, store) -> int:
     return 0 if out["ok"] else 1
 
 
+VISION_MODEL_HINTS = ("qwen3-vl", "qwen2.5vl", "qwen2.5-vl", "gemma3", "llava", "minicpm-v", "llama3.2-vision", "mistral-small3")
+
+
+def local_vision_model(cfg: Config) -> str | None:
+    """A vision model installed in the local Ollama (loopback only), or None.
+    Best first: the order of VISION_MODEL_HINTS. Never raises."""
+    import httpx
+
+    base = (cfg.base_url_unchecked("ollama") or "http://localhost:11434/v1").rstrip("/")
+    root = base[: -len("/v1")] if base.endswith("/v1") else base
+    host = httpx.URL(root).host
+    if host not in {"localhost", "127.0.0.1", "::1"}:
+        return None
+    try:
+        names = [m["name"] for m in httpx.get(f"{root}/api/tags", timeout=1.0).json().get("models", [])]
+    except Exception:
+        return None
+    for hint in VISION_MODEL_HINTS:
+        for name in names:
+            if name.lower().startswith(hint):
+                return name
+    return None
+
+
 def serve_notes(cfg: Config) -> list[str]:
     """Adjust cfg for an unattended brain and say what changed, in plain words."""
     notes = []
     if not _vendor_has_key(cfg, cfg.decider):
         notes.append(f"safety checker {cfg.decider} has no key, using the offline 'local' checker")
         cfg.decider = "local"
+        fell_back = True
+    else:
+        fell_back = False
     if (
         not _vendor_has_key(cfg, cfg.stt)
         and _key_vendor(cfg.provider) == "deepseek"
@@ -1446,6 +1475,21 @@ def serve_notes(cfg: Config) -> list[str]:
             notes.append(f"speech-to-text {cfg.stt} is refused: {exc}")
     if cfg.stt_language:
         notes.append(f"spoken language: {language_name(cfg.stt_language)} ({cfg.stt_language})")
+    if cfg.verifier == "auto":
+        # Only when the decider fell back for want of a key: a decider set to
+        # 'local' on purpose keeps the offline checker for everything.
+        cfg.verifier = ""
+        if fell_back:
+            if model := local_vision_model(cfg):
+                cfg.verifier = f"structured:ollama:{model}"
+                notes.append(f"step checks (is it done?) use the local Ollama model {model}")
+            else:
+                notes.append(
+                    "no step checker can see the screen: 'done' is not verified. Run a vision model in "
+                    "Ollama (ollama pull qwen3-vl:8b) or set verifier in ~/.config/freefall/config.toml"
+                )
+    elif cfg.verifier:
+        notes.append(f"step checks use {cfg.verifier}")
     return notes
 
 
