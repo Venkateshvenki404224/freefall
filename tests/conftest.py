@@ -133,3 +133,12 @@ def _tests_do_not_depend_on_the_host(request: pytest.FixtureRequest, monkeypatch
     yield
     if problems:
         pytest.fail("this test depends on the OS it runs on:\n  " + "\n  ".join(sorted(set(problems))))
+
+
+@pytest.fixture(autouse=True)
+def _no_local_ollama(monkeypatch):
+    """Tests never depend on an Ollama running on the machine: serve_notes'
+    verifier "auto" sees none unless a test patches local_vision_model."""
+    import freefall.cli as cli
+
+    monkeypatch.setattr(cli, "local_vision_model", lambda cfg: None)

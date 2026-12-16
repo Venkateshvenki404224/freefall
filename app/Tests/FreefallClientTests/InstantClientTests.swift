@@ -32,12 +32,17 @@ import Testing
         var out = executor(.dryRun, opens: opens).execute(.open(target: "Safari"), mapping: nil)
         #expect(out.ok && out.via == "dry-run" && out.observed["open"] == "app" && out.planned.isEmpty)
         #expect(opens.calls.isEmpty)
-        // Background opens without bringing it forward; drive brings it forward.
+        // Background brings it forward by default (bringOpenedForward); drive always does.
         out = executor(.background, opens: opens).execute(.open(target: "Safari"), mapping: nil)
         #expect(out.ok && out.via == "workspace")
         out = executor(.drive, opens: opens).execute(.open(target: "downloads"), mapping: nil)
         #expect(out.ok && out.observed["open"] == "folder")
-        #expect(opens.calls.map(\.1) == [false, true])
+        #expect(opens.calls.map(\.1) == [true, true])
+        // bringOpenedForward = false: Background opens without taking focus, as before.
+        let quiet = executor(.background, opens: opens)
+        quiet.bringOpenedForward = false
+        out = quiet.execute(.open(target: "Safari"), mapping: nil)
+        #expect(out.ok && opens.calls.last?.1 == false)
         // Not found, in every mode, and no event is ever posted (Guide refuses
         // before it even looks the name up).
         for mode in InputMode.allCases {
@@ -45,7 +50,7 @@ import Testing
             let miss = e.execute(.open(target: "Nonexistent"), mapping: nil)
             #expect(!miss.ok && miss.error == (mode == .guide ? Executor.guideRefusal : "open_not_found") && e.postedCount == 0)
         }
-        #expect(opens.calls.count == 2)
+        #expect(opens.calls.count == 3)  // Safari, downloads, and Safari again with bringOpenedForward = false
     }
 
     /// Background mode stopped on step 1 with `no_target_app`: `open "Safari"`
@@ -160,5 +165,37 @@ import Testing
         #expect(o?.kind == .mouseMove && o?.x == 120 && o?.y == 80)
         let key = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
         #expect(UserInputTap.observe(.keyDown, key, time: 1)?.x == nil)
+    }
+
+    @Test func openWebPageInANamedBrowser() {
+        let opens = Opens()
+        let e = executor(.background, opens: opens)
+        final class Box { var urls: [(URL, URL?, Bool)] = [] }
+        let box = Box()
+        e.performOpenURL = { u, app, activate in box.urls.append((u, app, activate)); return nil }
+        e.defaultAppPath = { _ in nil }
+        var out = e.execute(.open(target: "https://www.youtube.com in Safari"), mapping: nil)
+        #expect(out.ok && out.observed["open"] == "web")
+        #expect(box.urls.count == 1 && box.urls[0].0.absoluteString == "https://www.youtube.com")
+        #expect(box.urls[0].1?.path == "/Applications/Safari.app" && box.urls[0].2)
+        // Default browser: no app URL.
+        out = e.execute(.open(target: "https://github.com"), mapping: nil)
+        #expect(out.ok && box.urls.count == 2 && box.urls[1].1 == nil)
+        // An unknown app is refused, nothing opens.
+        out = e.execute(.open(target: "https://www.youtube.com in NoSuchBrowser"), mapping: nil)
+        #expect(!out.ok && out.error == "open_not_found" && box.urls.count == 2)
+        // Dry-run reports, opens nothing.
+        out = executor(.dryRun, opens: opens).execute(.open(target: "https://github.com"), mapping: nil)
+        #expect(out.ok && out.via == "dry-run")
+    }
+
+    @Test func webOpenParsesOnlyWebAddresses() {
+        #expect(WebOpen.parse("https://www.youtube.com in Brave Browser") == WebOpen(url: URL(string: "https://www.youtube.com")!, app: "Brave Browser"))
+        #expect(WebOpen.parse("http://localhost:8000/x")?.app == nil)
+        #expect(WebOpen.parse("javascript:alert(1)") == nil)
+        #expect(WebOpen.parse("file:///etc/passwd") == nil)
+        #expect(WebOpen.parse("https://user:pw@example.com") == nil)
+        #expect(WebOpen.parse("https://nodot") == nil)
+        #expect(WebOpen.parse("Safari") == nil)
     }
 }

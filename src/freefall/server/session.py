@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import os
 import struct
 import sys
 import time
@@ -132,6 +133,12 @@ def _point(value):
 def log(line: str) -> None:
     """One line on stderr: the app keeps the brain's stderr as brain.log."""
     print(line, file=sys.stderr, flush=True)
+
+
+def trace(line: str) -> None:
+    """FREEFALL_TRACE=1: the brain's step-by-step lines (what it ran, step_done
+    verdicts, waits) in brain.log, with the wall-clock time."""
+    log(f"{time.strftime('%H:%M:%S')} {line}")
 
 
 def failure_message(result) -> str:
@@ -642,18 +649,24 @@ class Session:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
+        verification = decision
+        if cfg.verifier and cfg.verifier != "auto" and not decider:
+            try:
+                verification = get_decider(cfg.verifier, cfg)
+            except Exception as exc:
+                log(f"verifier {cfg.verifier} unavailable ({type(exc).__name__}): using {cfg.decider}")
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
-            decider=decision,
+            decider=verification,
             ring=self.ring,
             executor=sink,
             clock=self.clock,
             tasks=self.tasks,
             gate=WireGate(self, decision),
-            printer=lambda _: None,
+            printer=trace if os.environ.get("FREEFALL_TRACE") == "1" else (lambda _: None),
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.target_app and not self.local else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
@@ -665,6 +678,8 @@ class Session:
                 max_tokens=cfg.max_tokens,
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
+                settle_quiet_s=cfg.settle_quiet_s,
+                settle_max_s=cfg.settle_max_s,
                 coordinate_space=cfg.coordinate_space,
                 language=cfg.stt_language,
                 guide=guide,

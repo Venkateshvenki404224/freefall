@@ -105,6 +105,21 @@ MIN_COPY_PX = 8  # copy X Y W H: smaller than this is a slip, not a picture
 MAX_TYPE_CHARS = 2_000
 MAX_POINT_CHARS = 200
 MAX_OPEN_CHARS = 200
+# open "https://example.com" or open "https://example.com in Brave Browser":
+# a web page, in the default browser or the named app. http and https only.
+_OPEN_URL = re.compile(r"^(https?://[^\s\"'<>]+)(?:\s+in\s+(\S.{0,79}))?$", re.I)
+
+
+def parse_open_url(text: str) -> tuple[str, str | None] | None:
+    """(url, app or None) for an `open` text that is a web address, else None."""
+    m = _OPEN_URL.match(text.strip())
+    if not m:
+        return None
+    url, app = m.group(1), (m.group(2) or "").strip() or None
+    host = re.match(r"^https?://([^/?#:@]+)", url, re.I)
+    if not host or "." not in host.group(1) and host.group(1).lower() != "localhost":
+        return None
+    return url, app
 MAX_LABEL_CHARS = 120
 MAX_ELEMENT_ID = 100_000
 _ELEMENT = re.compile(r"#(\d{1,6})\b(.*)$", re.S)
@@ -423,6 +438,8 @@ def parse_line(
             return bad(f"point needs one short instruction (1-{MAX_POINT_CHARS} printable chars)")
         if verb == "open" and not (text.strip() and len(text) <= MAX_OPEN_CHARS and text.isprintable()):
             return bad(f"open needs an app or folder name (1-{MAX_OPEN_CHARS} printable chars)")
+        if verb == "open" and re.match(r"^\w+://", text.strip()) and parse_open_url(text) is None:
+            return bad('open takes a web page as open "https://site.com" or open "https://site.com in App"')
         return Command(verb, {"text": text}, raw, index)
 
     tokens = [t for t in re.split(r"[\s,]+", rest) if t]

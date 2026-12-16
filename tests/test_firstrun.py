@@ -90,7 +90,7 @@ def test_doctor_local_server_counts_as_a_model(monkeypatch):
 
 def test_serve_falls_back_to_local_decider(monkeypatch):
     _clear_keys(monkeypatch)
-    cfg = Config(provider="fake:demo", decider="openai:gpt-6-luna")
+    cfg = Config(provider="fake:demo", decider="openai:gpt-6-luna", verifier="")
     notes = serve_notes(cfg)
     assert cfg.decider == "local" and len(notes) == 1 and "offline" in notes[0]
     cfg = Config(provider="openrouter:google/gemini-3.1-flash-lite", decider="local")
@@ -372,3 +372,33 @@ def test_voice_that_stays_on_this_mac_is_never_moved_to_deepseek(monkeypatch):
     cfg = Config(provider="deepseek:deepseek-flash", decider="local")
     serve_notes(cfg)
     assert cfg.stt == Config().stt
+
+
+def test_serve_verifier_auto_uses_local_ollama_vision_model(monkeypatch):
+    import freefall.cli as cli
+
+    _clear_keys(monkeypatch)
+    monkeypatch.setattr(cli, "local_vision_model", lambda cfg: "qwen3-vl:8b")
+    cfg = Config(provider="fake:demo", decider="openai:gpt-6-luna")
+    notes = serve_notes(cfg)
+    assert cfg.decider == "local"
+    assert cfg.verifier == "structured:ollama:qwen3-vl:8b"
+    assert any("qwen3-vl:8b" in n for n in notes)
+
+
+def test_serve_verifier_auto_without_ollama_says_done_is_unverified(monkeypatch):
+    import freefall.cli as cli
+
+    _clear_keys(monkeypatch)
+    monkeypatch.setattr(cli, "local_vision_model", lambda cfg: None)
+    cfg = Config(provider="fake:demo", decider="openai:gpt-6-luna")
+    notes = serve_notes(cfg)
+    assert cfg.verifier == "" and any("not verified" in n for n in notes)
+
+
+def test_serve_verifier_auto_keeps_a_real_decider(monkeypatch):
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    cfg = Config(provider="fake:demo", decider="openai:gpt-6-luna")
+    serve_notes(cfg)
+    assert cfg.decider == "openai:gpt-6-luna" and cfg.verifier == ""

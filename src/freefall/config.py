@@ -162,6 +162,11 @@ def check_base_url(vendor: str, url: str) -> None:
 class Config:
     provider: str = "openrouter:google/gemini-3.1-flash-lite"
     decider: str = "openai:gpt-6-luna"
+    # Who checks "is the step done?" and "does the plan need redoing?" (not the
+    # per-command risk check, which stays with `decider`). "" = the decider.
+    # "auto" = a vision model in a local Ollama when the decider fell back to
+    # the offline 'local' checker (which cannot look at the screen).
+    verifier: str = "auto"
     dry_run: bool = True
 
     # capture
@@ -180,6 +185,8 @@ class Config:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    settle_quiet_s: float = 0.8  # the screen must be still this long before a step is judged
+    settle_max_s: float = 6.0  # longest wait for a page or window to settle
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
 
     # safety

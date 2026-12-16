@@ -1,0 +1,473 @@
+[
+ {
+  "id": "T-01",
+  "title": "Baseline and preflight: run both suites on the untouched tree and record the results",
+  "owner": "qa",
+  "depends_on": [],
+  "hours": 1,
+  "phase": "Design",
+  "acceptance": [
+   "docs/reliability/qa/baseline.md has the pytest summary line and the Swift summary line from a run at HEAD 87f7be8",
+   "It names every test that failed before any change, or says none did",
+   "It records run times for both suites, git rev-parse HEAD, df -h /, ollama list, and whether a Freefall process or port 8765 was in use",
+   "It records the proto result per part (Python, Swift, Rust), BLOCKED with the message where a part could not run (the Rust crates are not in the offline cache)"
+  ],
+  "files": [
+   "docs/reliability/qa/baseline.md"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-02",
+  "title": "Wire contract: confirm.reply.timed_out, new speech.event, session.created.speech_events (spec, Swift structs, Rust constant, brain handler)",
+  "owner": "mac",
+  "depends_on": [
+   "T-01"
+  ],
+  "hours": 2,
+  "phase": "Design",
+  "acceptance": [
+   "proto passes (plan rule 13: pytest tests/test_protocol_spec.py, scripts/test.sh --filter ProtocolSpecTests, cargo test --locked -p freefall-client-core --test spec; the Rust part may be BLOCKED offline with its message)",
+   "The speech.event by enum has all seven values (talk_key, escape, halt, voice_change, session_replaced, finished, other); CLIENT_TO_BRAIN goes from 18 to 19 entries",
+   ".venv/bin/python -m pytest -q tests/test_protocol_spec.py tests/test_rel_speech_row.py passes: a valid speech.event writes one speech row with the plan 2.2 fields, a stop without by raises ValueError, and self.state is unchanged by the event",
+   "A confirm.reply example without timed_out and a 0.2.0 client.state example still validate against the spec",
+   "git diff --stat -- clients/ shows only clients/core/src/protocol.rs",
+   "session.py changes are only the speech.event case, Session.speech_event and speech_events=True on session.created; confirm.reply behaviour is unchanged",
+   "The full Python suite (.venv/bin/python -m pytest -q) is green"
+  ],
+  "files": [
+   "protocol/freefall-protocol.v1.json",
+   "protocol/README.md",
+   "app/Sources/FreefallCore/Protocol.swift",
+   "clients/core/src/protocol.rs",
+   "src/freefall/server/session.py",
+   "tests/test_rel_speech_row.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-03",
+  "title": "R-REG-01: open report.pdf is not a web page (site_url accepts a bare domain only with a listed web ending)",
+  "owner": "brain",
+  "depends_on": [
+   "T-01"
+  ],
+  "hours": 1.5,
+  "phase": "Build",
+  "acceptance": [
+   "site_url returns None for: open report.pdf, open notes.txt, open keynote.app, open index.html, open main.py",
+   "site_url(\"open youtube.com in Brave\") returns \"https://youtube.com in Brave Browser\"; open youtube in Brave (https://www.youtube.com in Brave Browser) and open github dot com (https://github.com) behave as before",
+   "tests/test_instant.py passes unchanged and the new tests in tests/test_rel_site_url.py pass",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/instant.py",
+   "tests/test_rel_site_url.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-04",
+  "title": "R-VER-01: no checker means unverified (local decider gives no answer for step_done; unverified shown as a note, not an error)",
+  "owner": "brain",
+  "depends_on": [
+   "T-02"
+  ],
+  "hours": 2.5,
+  "phase": "Build",
+  "acceptance": [
+   "Test in tests/test_rel_unverified.py: decider local, no verifier, not dry-run, model writes done -> run_done.status == \"unverified\", the task note starts \"Did it, but couldn't check\", and no error event is sent",
+   "tests/test_voice_e2e.py passes with no edit",
+   "A dry-run done ends as it did before (test)",
+   "A decision row for step_done carries threshold",
+   "Only two existing tests were edited: tests/test_local_decider.py::test_other_predicates_have_fixed_answers and the unverified case (4th parameter, pytest id result3-...) of tests/test_task_failure_messages.py::test_each_status_has_its_own_message; any other is listed in the hand-off note with its reason",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/decide/local.py",
+   "src/freefall/server/session.py",
+   "src/freefall/brain/loop.py",
+   "tests/test_local_decider.py",
+   "tests/test_task_failure_messages.py",
+   "tests/test_rel_unverified.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-05",
+  "title": "R-VER-02: instant open waits until the screen is still, then logs settle and run_done (never done)",
+  "owner": "brain",
+  "depends_on": [
+   "T-04"
+  ],
+  "hours": 3.5,
+  "phase": "Build",
+  "acceptance": [
+   "Tests in tests/test_rel_instant_settle.py, one each for still, cap and none: the instant request open YouTube in Brave (line open \"https://www.youtube.com in Brave Browser\") writes a settle row (result, settle_ms) and a run_done with status unverified, never done",
+   "Reply note: still starts with \"Opened \"; cap contains \"still changing after\"; none contains \"did not change\"",
+   "The reply note is not sent before _settle returns (test orders the two)",
+   "A failed or denied instant command writes run_done with status stopped and no \"Opened\" note",
+   "The settle call is in run_instant, not in Brain.raw; tests/test_brain.py passes unchanged",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/brain/loop.py",
+   "src/freefall/server/session.py",
+   "tests/test_rel_instant_settle.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-06",
+  "title": "R-BRW-01/02: after press cmd+l in a browser, type and press return in the same turn do not ask; everywhere else the gate still asks",
+  "owner": "brain",
+  "depends_on": [
+   "T-01"
+  ],
+  "hours": 6,
+  "phase": "Build",
+  "acceptance": [
+   "Test in tests/test_rel_addressbar.py: browser frontmost, same turn: press cmd+l, type \"tamil tech\", press return -> three allow verdicts, no confirm.request",
+   "Tests that still send confirm.request: (a) press return with unknown focus and no cmd+l; (b) cmd+l in turn N, press return in turn N+1 with no fresh focus report; (c) cmd+l with TextEdit frontmost; (d) cmd+l, type \"how to delete a git branch\", press return in a browser; (e) cmd+l, a click, then press return; (f) a stale report says Brave, and one turn runs open \"Slack\" (or a click), press cmd+l, type \"hi team\", press return",
+   "The exception applies only when no line earlier in the same turn moved focus or changed the app and the last client.state is newer than the last focus move plus FOCUS_REPORT_LAG_S (plan rule 6)",
+   "With a target app set (Private mode) the exception does not apply (test)",
+   "git diff 87f7be8 and git status --porcelain on src/freefall/safety/gate.py and tests/test_gate_*.py both print nothing",
+   "All seven tests/test_gate_*.py files pass and the full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/brain/loop.py",
+   "tests/test_rel_addressbar.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-07",
+  "title": "R-LOG-04: typed text is left out of the logs by default; keep the newest 30 session files; log file opens on the first event",
+  "owner": "brain",
+  "depends_on": [
+   "T-02"
+  ],
+  "hours": 5,
+  "phase": "Build",
+  "acceptance": [
+   "Test in tests/test_rel_redaction.py: a fake planner run whose type payload is s3cret-xyz leaves no s3cret-xyz in the runs folder or brain.log; with FREEFALL_LOG_TEXT=1 it is present; the brain.log half captures stderr with capfd",
+   "scrub_typed has one test per form in plan 2.3: double quotes, single quotes, colon form, any-case quoted verb, escaped quote, type #N, unquoted type s3cret-xyz, unterminated quote, element value = \"...\", and a non-JSON value passed to event()",
+   "Test in tests/test_rel_retention.py: opening a 31st session file leaves 30; pruning deletes only files named like Telemetry's own (s_<32 hex>.jsonl or <YYYYMMDD-HHMMSS>-<6 hex>.jsonl), never another .jsonl such as notes.jsonl, and never the file just opened",
+   "tests/test_safety_tasks_capture.py, tests/test_redact.py and tests/test_privacy.py pass unchanged",
+   "A Telemetry made with default arguments behaves as today: text kept, no pruning (test)",
+   "A Telemetry with no event creates no file; a header set with header() is line 1 after the first event (test)",
+   "log_text and log_keep in a project config file are refused (test)",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/telemetry.py",
+   "src/freefall/config.py",
+   "src/freefall/server/session.py",
+   "tests/test_rel_redaction.py",
+   "tests/test_rel_retention.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-08",
+  "title": "R-LOG-01: every app session file starts with a session header; task_start carries the request text",
+  "owner": "brain",
+  "depends_on": [
+   "T-07"
+  ],
+  "hours": 3,
+  "phase": "Build",
+  "acceptance": [
+   "Test in tests/test_rel_session_header.py: line 1 of an app-path session file is type=session with version, brain_path, git, mode, planner, decider, verifier, stt, live_provider",
+   "git in the header is git describe --always --dirty --abbrev=7 (87f7be8-dirty while nobody commits), null when git fails; cli.py is not edited",
+   "verifier in the header is the resolved value (not auto) when one was picked, and none when there is none",
+   "The header row holds no key, no key_envs and no base_urls (test greps the row)",
+   "task_start.text is present on the planner path and on the instant path",
+   "A connection that never runs a task leaves no file",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/server/session.py",
+   "tests/test_rel_session_header.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-09",
+  "title": "R-GATE-01 brain side: a confirm that timed out is logged as timeout and the stop message says nobody answered",
+  "owner": "brain",
+  "depends_on": [
+   "T-02"
+  ],
+  "hours": 3,
+  "phase": "Build",
+  "acceptance": [
+   "Test in tests/test_rel_confirm_timeout.py: a confirm.reply with timed_out=true -> the stop message contains \"nobody answered the confirm\" and the log has a confirm row with answer == \"timeout\" and wait_ms at least the time the test client waited",
+   "approved=true with timed_out=true is treated as yes (test)",
+   "A reply without timed_out and approved=false gives answer == \"no\" and the stop text is unchanged (\"command failed or denied\")",
+   "A yes writes a confirm row with answer == \"yes\"; a non-boolean timed_out raises ValueError",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/server/session.py",
+   "src/freefall/server/dispatch.py",
+   "tests/test_rel_confirm_timeout.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-10",
+  "title": "R-GATE-01 Mac side: the confirm pill reports a timeout separately from a No",
+  "owner": "mac",
+  "depends_on": [
+   "T-02"
+  ],
+  "hours": 3,
+  "phase": "Build",
+  "acceptance": [
+   "Swift test: the countdown path sends approved=false with timed_out=true",
+   "Swift test: clicking No sends approved=false with no timed_out key; clicking Yes is unchanged",
+   "proto passes (plan rule 13: pytest tests/test_protocol_spec.py, scripts/test.sh --filter ProtocolSpecTests, cargo test --locked -p freefall-client-core --test spec; the Rust part may be BLOCKED offline with its message)",
+   "cd app && scripts/test.sh is green (AgentAccountsTests and SpeechModelsTests may be re-run once alone)",
+   "The hand-off note says how a task with the note \"Did it, but couldn't check: ...\" and no error event appears in the app"
+  ],
+  "files": [
+   "app/Sources/FreefallClient/UI/BuddyModel.swift",
+   "app/Sources/FreefallClient/UI/Overlay.swift",
+   "app/Sources/FreefallClient/ClientSession.swift",
+   "app/Sources/freefall-client/OverlayDemo.swift",
+   "app/Tests/FreefallClientTests/ConfirmTimeoutTests.swift"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-11",
+  "title": "R-LOG-02: the app reports speech start and stop with who stopped it (talk_key, escape, voice_change, session_replaced, finished, other; halt reserved)",
+  "owner": "mac",
+  "depends_on": [
+   "T-10"
+  ],
+  "hours": 12,
+  "phase": "Build",
+  "acceptance": [
+   "app/Tests/FreefallClientTests/SpokenReplyTests.swift has a passing test for each by value with a call site: talk_key, escape, voice_change, session_replaced, finished, other; and one showing halt(nack: .userInput) sends no stop",
+   "A test shows exactly one stop per start when cancel and finish both fire",
+   "A test shows nothing is sent when session.created.speech_events is absent or false",
+   "For SystemSpeech a finished reply reports chars_spoken == chars_total",
+   "The cause is on ClientSession.stopSpeaking(by:) with no default; SpeechEngine.stop() is unchanged and GuideTests passes with no edit; the existing stopSpeaking() forwards; the Settings and onboarding voice preview sends no speech.event",
+   "close() sends the session_replaced stop before connection.close() and does not add a stop() call",
+   "proto passes (plan rule 13: pytest tests/test_protocol_spec.py, scripts/test.sh --filter ProtocolSpecTests, cargo test --locked -p freefall-client-core --test spec; the Rust part may be BLOCKED offline with its message); cd app && scripts/test.sh is green (the two known flaky suites may be re-run once alone)",
+   "If the ticket cannot finish: the tree compiles, the Swift suite is green, no partial sender is left switched on, and the status is reported as partial with what is missing"
+  ],
+  "files": [
+   "app/Sources/FreefallClient/Speech.swift",
+   "app/Sources/FreefallClient/ClientSession.swift",
+   "app/Sources/FreefallApp/AppState.swift",
+   "app/Tests/FreefallClientTests/SpokenReplyTests.swift",
+   "app/Tests/FreefallClientTests/SpeechEventTests.swift"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-12",
+  "title": "R-TST-02: grader for tasks 1 to 3 (scripts/diag/grade.py) and the synthetic session log",
+  "owner": "qa",
+  "depends_on": [
+   "T-01"
+  ],
+  "hours": 4.5,
+  "phase": "Build",
+  "acceptance": [
+   ".venv/bin/python scripts/diag/grade.py tests/fixtures/reliability/demo-session.jsonl prints the header line and PASS for T1, T2 and T3, and exits 0",
+   "tests/reliability/test_grade.py covers: T1 FAIL on status done; T2 FAIL on a confirm timeout; T2 grades only the first matching task; T2 FAIL on asked; T3 FAIL with the by value printed (including other); T3 INFO on talk_key; a T3 INFO reply 2 line; P FAIL on an unredacted type command and PASS on <redacted 10 chars>; exit code 2 on an empty folder; N/A when there are no speech rows",
+   "The decision check reads answers[].name == step_done and answers[].probability against the row's threshold (there is no top-level p)",
+   "grade.py uses the standard library only, never writes, and skips unknown row types",
+   "The fixture contains no real request, name, path or key",
+   "The full Python suite is green"
+  ],
+  "files": [
+   "scripts/diag/grade.py",
+   "tests/reliability/test_grade.py",
+   "tests/fixtures/reliability/demo-session.jsonl"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-13",
+  "title": "R-DOC-02: save the fundamentals note again (research/01-fundamentals.md) with arXiv links",
+  "owner": "qa",
+  "depends_on": [],
+  "hours": 3.5,
+  "phase": "Build",
+  "acceptance": [
+   "docs/reliability/research/01-fundamentals.md exists and every external fact has a URL and the date checked",
+   "It has 8 to 12 lessons, each naming a Freefall file or layer and a requirement ID from 10-requirements.md",
+   "Anything not opened and read is marked UNVERIFIED",
+   "No code or app file was changed by this ticket"
+  ],
+  "files": [
+   "docs/reliability/research/01-fundamentals.md"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-14",
+  "title": "Independent safety and privacy checks: try to break the address-bar exception and the redaction",
+  "owner": "qa",
+  "depends_on": [
+   "T-06",
+   "T-07"
+  ],
+  "hours": 2.5,
+  "phase": "Build",
+  "acceptance": [
+   "tests/reliability/test_addressbar_narrow.py has at least six cases (one is a stale Brave report after an open in the same turn) that must ask; all pass, or each failing one is filed in build-messages.md as a defect for brain with an exact repro",
+   "tests/reliability/test_redaction_sweep.py finds no s3cret-xyz in the runs folder or captured stderr (capfd) by default, covering unquoted, single-quoted, write, unterminated, confirm-summary and Private-mode element-value paths, and finds it with FREEFALL_LOG_TEXT=1; or each leak is filed as a defect",
+   "git diff 87f7be8 and git status --porcelain on src/freefall/safety/gate.py and tests/test_gate_*.py both print nothing",
+   "The full Python suite is green, or the only red tests are the filed defects",
+   "The sweep tests sit in tests/reliability/, so the full Python suite in T-16 and in the gate re-runs them on the merged tree, after T-05, T-08 and T-09 have added the instant timing rows, the header and the confirm row"
+  ],
+  "files": [
+   "tests/reliability/test_addressbar_narrow.py",
+   "tests/reliability/test_redaction_sweep.py"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-15",
+  "title": "Demo data: the owner's 23-step test script, the preflight script and the reset steps",
+  "owner": "qa",
+  "depends_on": [
+   "T-12"
+  ],
+  "hours": 1.5,
+  "phase": "Build",
+  "acceptance": [
+   "scripts/diag/preflight.sh runs, changes nothing, never runs a git write, prints OK or NOT OK per check (no Freefall process, no brain process, port 8765 free, code at the gate fingerprint of plan section 6) and exits 0 only when every line is OK",
+   "A new untracked file under tests/ turns the fingerprint line NOT OK (checked, then removed); the script holds no /Users/ path",
+   "docs/reliability/qa/owner-test-script.md has all 23 steps of plan section 7 with exact commands, marks the eight pass steps (7, 10, 11, 13, 15, 17, 19, 23), and says which log lines to keep when a step fails",
+   "It includes the reset steps of plan section 6 and the may-say / may-not-say list from 20-ceo-decision.md section 5",
+   "No step was faked by an agent and no step needs a file the owner does not have"
+  ],
+  "files": [
+   "docs/reliability/qa/owner-test-script.md",
+   "scripts/diag/preflight.sh"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-16",
+  "title": "R-OPS-01/02: build the app (make app-stable), Quit check, FixtureApp run, both suites on the merged tree",
+  "owner": "qa",
+  "depends_on": [
+   "T-03",
+   "T-05",
+   "T-06",
+   "T-08",
+   "T-09",
+   "T-10",
+   "T-11",
+   "T-14"
+  ],
+  "hours": 2.5,
+  "phase": "Build",
+  "acceptance": [
+   "make app-stable exits 0 (BLOCKED if offline: it runs uv pip install first) and app/build/Freefall.app is newer than the newest file under app/Sources",
+   "Launch then quit app/build/Freefall.app: pgrep -x Freefall, pgrep -f \"freefall.cli serve\" and lsof -nP -iTCP:8765 -sTCP:LISTEN print nothing within 5 s; recorded as pass, fail or BLOCKED (owner's Freefall running, or a permission prompt) with the exact output",
+   "Gate item 13 run as written: swift build --product freefall-client first, then PYTHON=~/freefall/.venv/bin/python app/scripts/e2e_background.sh; result recorded as pass, fail or BLOCKED with the exact output",
+   "Results of the full Python suite, cd app && scripts/test.sh and proto on the merged tree are recorded, with any solo re-run named",
+   "/Applications/Freefall.app and ~/.config/freefall/config.toml are untouched; every failure is in build-messages.md for its owner with a repro"
+  ],
+  "files": [
+   "docs/reliability/qa/build-and-quit.md"
+  ],
+  "stretch": false,
+  "gate": false
+ },
+ {
+  "id": "T-17",
+  "title": "Run the done gate (plan 10.1, items 1 to 13) and freeze the tree for the owner's test",
+  "owner": "qa",
+  "depends_on": [
+   "T-12",
+   "T-13",
+   "T-15",
+   "T-16"
+  ],
+  "hours": 2,
+  "phase": "Build",
+  "acceptance": [
+   "docs/reliability/51-gate-results.md has pass, fail, CUT or BLOCKED with evidence for each of items 1 to 13 of plan 10.1",
+   "Items 1, 2, 4, 5, 6, 7, 8, 10, the first sentence of 11 and the build half of 12 all pass; otherwise the result says \"no demo\" and why",
+   "The tree fingerprint (plan section 6) and git status --short are recorded, and scripts/diag/preflight.sh reports code at the gate fingerprint: OK; the final gate run after the fix round records it again and that value is the freeze",
+   "Each failure is a defect for its owner with an exact repro",
+   "No new or changed code file outside docs/ and tools/ contains a /Users/<name>/ path (plan rule 21)"
+  ],
+  "files": [
+   "docs/reliability/51-gate-results.md"
+  ],
+  "stretch": false,
+  "gate": true
+ },
+ {
+  "id": "T-18",
+  "title": "R-LOG-03 full: one step row per command with a step id shared by confirm, settle and decision rows",
+  "owner": "brain",
+  "depends_on": [
+   "T-05",
+   "T-09"
+  ],
+  "hours": 3,
+  "phase": "Build",
+  "acceptance": [
+   "Test in tests/test_rel_step_rows.py: for a fake planner run, the rows with step == \"1.2\" give the command, its verdict and reason, and the confirm row when one was asked",
+   "Instant commands write the same step rows; no field was added to the ActionTiming dataclass",
+   "freefall replay on the new log runs without error",
+   "The grader still passes on the fixture and the full Python suite is green"
+  ],
+  "files": [
+   "src/freefall/brain/loop.py",
+   "src/freefall/server/dispatch.py",
+   "src/freefall/server/session.py",
+   "tests/test_rel_step_rows.py"
+  ],
+  "stretch": true,
+  "gate": false
+ },
+ {
+  "id": "T-19",
+  "title": "R-STT-01 switch: check whisper:small works on this Mac and write optional step 24 for the owner",
+  "owner": "qa",
+  "depends_on": [
+   "T-15"
+  ],
+  "hours": 1,
+  "phase": "Build",
+  "acceptance": [
+   "docs/reliability/qa/stt-check.md records that whisper:small is installed, one transcription of an invented clip in a throwaway run, and the seconds it took (n=1, stated)",
+   "Step 24 in qa/owner-test-script.md starts with the config backup command and ends with the restore command, and says Live mode switches off",
+   "~/.config/freefall/config.toml is byte-for-byte unchanged (checksum before and after)"
+  ],
+  "files": [
+   "docs/reliability/qa/stt-check.md",
+   "docs/reliability/qa/owner-test-script.md"
+  ],
+  "stretch": true,
+  "gate": false
+ }
+]

@@ -50,3 +50,37 @@ public enum OpenTarget: Equatable, Sendable {
         return nil
     }
 }
+
+/// `open "https://site"` or `open "https://site in App"`: a web page, in the
+/// default browser or the named app. http and https only, no user:password@.
+/// The brain checks the same shape (commands.parse_open_url).
+public struct WebOpen: Equatable, Sendable {
+    public let url: URL
+    public let app: String?
+
+    public init(url: URL, app: String?) {
+        self.url = url
+        self.app = app
+    }
+
+    public static func parse(_ text: String) -> WebOpen? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        let lower = t.lowercased()
+        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return nil }
+        var urlPart = t
+        var app: String?
+        if let r = t.range(of: " in ", options: .caseInsensitive) {
+            urlPart = String(t[..<r.lowerBound])
+            let a = t[r.upperBound...].trimmingCharacters(in: .whitespaces)
+            guard !a.isEmpty, a.count <= 80 else { return nil }
+            app = a
+        }
+        guard urlPart.rangeOfCharacter(from: CharacterSet(charactersIn: " \t\"'<>")) == nil,
+              let url = URL(string: urlPart),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(), host.contains(".") || host == "localhost",
+              url.user == nil, url.password == nil
+        else { return nil }
+        return WebOpen(url: url, app: app)
+    }
+}
