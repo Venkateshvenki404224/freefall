@@ -1425,6 +1425,33 @@ def local_vision_model(cfg: Config) -> str | None:
     return None
 
 
+def keep_verifier_warm(cfg: Config, every_s: float = 240.0) -> None:
+    """A local Ollama verifier answers in ~3 s warm but takes ~15 s to load,
+    longer than a decision may take (8 s). Load it now and keep it loaded
+    while this brain runs (a daemon thread; loopback only; never raises)."""
+    vendor, model = split_spec(cfg.verifier.removeprefix("structured:")) if cfg.verifier else ("", "")
+    if vendor != "ollama" or not model:
+        return
+    import threading
+
+    import httpx
+
+    base = (cfg.base_url_unchecked("ollama") or "http://localhost:11434/v1").rstrip("/")
+    root = base[: -len("/v1")] if base.endswith("/v1") else base
+    if httpx.URL(root).host not in {"localhost", "127.0.0.1", "::1"}:
+        return
+
+    def warm() -> None:
+        while True:
+            try:
+                httpx.post(f"{root}/api/generate", json={"model": model, "keep_alive": "10m"}, timeout=120)
+            except Exception:
+                pass
+            time.sleep(every_s)
+
+    threading.Thread(target=warm, name="verifier-warm", daemon=True).start()
+
+
 def serve_notes(cfg: Config) -> list[str]:
     """Adjust cfg for an unattended brain and say what changed, in plain words."""
     notes = []
@@ -1540,6 +1567,7 @@ def cmd_serve(args):
     print(interpreter_line(), flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
+    keep_verifier_warm(cfg)
     if os.environ.get("FREEFALL_EXIT_WITH_APP") == "1":
         exit_with_app()
     from .audio import local_speech
