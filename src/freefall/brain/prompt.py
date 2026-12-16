@@ -110,9 +110,11 @@ SYSTEM_PROMPT = _platform_prompt()
 # every mode. The terminal runner has no such command and keeps Spotlight.
 _MAC_SPOTLIGHT_LINE = """- Prefer keyboard shortcuts: cmd+space opens Spotlight, cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+tab switches apps."""
 _MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"). Never use Spotlight (cmd+space) or cmd+tab for that: system-wide shortcuts do not reach the app you are working in.
+- To open a web page, write open "https://www.youtube.com in Brave Browser" (or open "https://..." for the default browser), then end the turn so the next screenshot shows the loaded page. Do not click the address bar and type a URL.
 - Prefer keyboard shortcuts inside an app: cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+n a new window or document."""
 OPEN_COMMAND_LINE = (
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
+    'open "https://url in App" (open a web page in a browser: open "https://www.youtube.com in Brave Browser")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )
 

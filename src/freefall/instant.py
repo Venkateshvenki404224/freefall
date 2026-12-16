@@ -1,6 +1,9 @@
 """Instant commands: a small English grammar matched before any model call.
 
     open <app or folder>       -> open "<name>"
+    open|go to|visit <site> [in <browser>]
+                               -> open "https://<site> in <Browser>"  (a known site
+                                  name like YouTube, or a domain like github.com)
     scroll up|down [N]         -> scroll X Y 0 DY   (N notches of 3 lines, default 3)
     scroll down a [full] page | page down | scroll up 2 pages | half a page
                                -> scroll X Y 0 DY   (a page is 85% of the frame height)
@@ -44,6 +47,70 @@ _TASKY = re.compile(
     r"\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if)\b|[,;:!?]", re.I
 )
 _ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new)\b", re.I)
+# Spoken site names -> the page they mean. A domain ("github.com") works as is.
+SITES = {
+    "youtube": "https://www.youtube.com",
+    "youtube studio": "https://studio.youtube.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "google drive": "https://drive.google.com",
+    "google maps": "https://maps.google.com",
+    "github": "https://github.com",
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "reddit": "https://www.reddit.com",
+    "linkedin": "https://www.linkedin.com",
+    "instagram": "https://www.instagram.com",
+    "facebook": "https://www.facebook.com",
+    "twitter": "https://x.com",
+    "wikipedia": "https://www.wikipedia.org",
+    "stack overflow": "https://stackoverflow.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.in",
+    "whatsapp web": "https://web.whatsapp.com",
+}
+# Spoken browser names -> the app to open the page in.
+BROWSERS = {
+    "brave": "Brave Browser",
+    "brave browser": "Brave Browser",
+    "chrome": "Google Chrome",
+    "google chrome": "Google Chrome",
+    "safari": "Safari",
+    "firefox": "Firefox",
+    "arc": "Arc",
+    "edge": "Microsoft Edge",
+    "microsoft edge": "Microsoft Edge",
+    "opera": "Opera",
+    "vivaldi": "Vivaldi",
+}
+_SITE = re.compile(
+    r"^(?:open(?:\s+up)?|go\s+to|visit|launch|show(?:\s+me)?)\s+(?:the\s+|my\s+)?(?P<site>[\w.-]+(?:\s[\w.-]+)?)"
+    r"(?:\s+(?:website|site|page|web\s*site|dot\s+com))?"
+    r"(?:\s+(?:in|on|with|using)\s+(?:the\s+|my\s+)?(?P<browser>[\w ]+?)(?:\s+browser)?)?$",
+    re.I,
+)
+_DOMAIN = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$", re.I)
+
+
+def site_url(text: str) -> str | None:
+    """`open "..."` text for a spoken site request, or None. Only known site
+    names, domains and browsers: anything else stays an app name or a task."""
+    m = _SITE.match(text)
+    if not m:
+        return None
+    site = m.group("site").lower().strip()
+    if site.endswith(" dot com"):
+        site = site[: -len(" dot com")].replace(" ", "") + ".com"
+    url = SITES.get(site) or (f"https://{site}" if _DOMAIN.match(site) else None)
+    if url is None:
+        return None
+    browser = m.group("browser")
+    if browser is None:
+        return url
+    app = BROWSERS.get(browser.lower().strip())
+    return f"{url} in {app}" if app else None
+
+
 _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
 _POLITE = re.compile(r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+)+", re.I)
 _SCROLL = re.compile(
@@ -138,6 +205,9 @@ def match(
         if not body or len(body) > MAX_TYPE_CHARS or "\n" in body or not body.isprintable():
             return None
         return Intent("type", text=body)
+
+    if verb in {"open", "go", "visit", "launch", "show"} and rest and (web := site_url(s)):
+        return Intent("open", text=web)
 
     if verb == "open" and rest:
         name = re.sub(r"^(the|my)\s+", "", rest, flags=re.I).strip()

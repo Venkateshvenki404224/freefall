@@ -22,6 +22,7 @@ from ..act.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
 from .. import draw
 from ..commands import (
+    parse_open_url,
     GUIDE_VERBS,
     MAX_LABEL_CHARS,
     MUTATING,
@@ -840,7 +841,10 @@ class Brain:
         if cmd.verb == "note" and res.error is None:
             self.tasks.note_for(note_task_id, cmd.args["text"])
         if cmd.verb == "open" and res.error is None:
-            self._opened = cmd.args["text"]
+            # A web page: the app that must be in front is the browser it
+            # opened in (unknown for the default browser: step_done judges).
+            web = parse_open_url(cmd.args["text"])
+            self._opened = (web[1] if web else cmd.args["text"])
         if res.error:
             timing.extra["error"] = res.error
             self._not_run(cmd)

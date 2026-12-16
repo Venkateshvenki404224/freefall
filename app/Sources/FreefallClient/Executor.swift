@@ -589,6 +589,55 @@ public final class Executor {
         return failed ? "open_failed" : nil
     }
 
+    /// Opens a web page in the app at the given URL, or in the default browser
+    /// (nil). Returns an error string or nil. Replaceable in tests.
+    public var performOpenURL: (URL, URL?, Bool) -> String? = { url, appURL, activate in
+        let ws = NSWorkspace.shared
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = activate
+        guard let app = appURL ?? ws.urlForApplication(toOpen: url) else { return "open_not_found" }
+        let done = DispatchSemaphore(value: 0)
+        var failed = false
+        ws.open([url], withApplicationAt: app, configuration: cfg) { _, e in
+            failed = e != nil
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 5) == .timedOut { return "open_timeout" }
+        return failed ? "open_failed" : nil
+    }
+
+    /// The default browser's app path for a URL. Replaceable in tests.
+    public var defaultAppPath: (URL) -> String? = { NSWorkspace.shared.urlForApplication(toOpen: $0)?.path }
+
+    /// Background: `open` still brings the app forward. Someone who says
+    /// "open YouTube in Brave" wants to see it; keys and clicks still go to
+    /// the app by pid as before. false: the old behaviour (stay behind).
+    public var bringOpenedForward = true
+
+    var activateOnOpen: Bool { mode == .drive || (mode == .background && bringOpenedForward) }
+
+    /// `open "https://site in App"`: the page in that app, or in the default browser.
+    func openWeb(_ web: WebOpen) -> ExecOutcome {
+        func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
+        var appPath: String?
+        if let name = web.app {
+            guard case .app(let path)? = resolveOpen(name) else { return fail("open_not_found") }
+            if !isTargetApp(path) { return fail("off_target_app") }
+            appPath = path
+        } else if targetApp != nil {
+            return fail("off_target_app")
+        }
+        if mode == .dryRun {
+            return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": "web"])
+        }
+        let t = clock.now()
+        if let err = performOpenURL(web.url, appPath.map { URL(fileURLWithPath: $0) }, activateOnOpen) { return fail(err) }
+        if mode == .background, held.isEmpty, let path = appPath ?? defaultAppPath(web.url), let pid = runningPID(path) {
+            lastPID = pid
+        }
+        return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: ["open": "web"])
+    }
+
     /// With a target app, `open` may only bring that app forward.
     func isTargetApp(_ path: String) -> Bool {
         guard let t = targetApp?.lowercased() else { return true }
@@ -606,6 +655,7 @@ public final class Executor {
         func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
         // execute() refuses this first in Guide; kept here too so no path opens an app.
         if mode == .guide { return fail(Self.guideRefusal) }
+        if let web = WebOpen.parse(name) { return openWeb(web) }
         guard let target = resolveOpen(name) else { return fail("open_not_found") }
         let kind: String
         switch target {
@@ -620,7 +670,7 @@ public final class Executor {
             return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind])
         }
         let t = clock.now()
-        if let err = performOpen(target, mode == .drive) { return fail(err) }
+        if let err = performOpen(target, activateOnOpen) { return fail(err) }
         // Background opens without bringing the app forward, so nothing says
         // where the next keys go: a `press cmd+l` straight after `open
         // "Safari"` came back as no_target_app, or went to the app used before.
